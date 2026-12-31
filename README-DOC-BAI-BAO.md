@@ -523,6 +523,16 @@ pane có viền tím và không chạy nữa nhưng highlight vẫn đổi; màn
 (55 %), bài báo nằm dưới (45 %); có cả nền sáng và nền tối. Anchor trỏ sai → trang đó bị **viền
 vàng** để bạn thấy ngay mà sửa.
 
+**Khi một ý có nhiều đoạn trích rời nhau** (vd. một nhận định tổng hợp từ ba chỗ, hoặc một đoạn bị
+ngắt qua trang), người đọc rất dễ tưởng chỉ có một chỗ được tô. Engine tự đếm các phần đang tô mà
+**nằm ngoài vùng nhìn thấy** của pane bài báo rồi hiện hai nút dính: "↑ Còn N chỗ tô sáng ở trên"
+ngay dưới thanh trạng thái, "↓ Còn N chỗ tô sáng ở dưới" ở đáy pane. Bấm vào nút là cuộn tới chỗ
+gần nhất theo hướng đó; số tự cập nhật khi cuộn; chỗ nào đang thấy đủ rõ thì không đếm (ló ra một
+hai pixel hoặc nằm khuất sau chính hai nút đó thì **vẫn** đếm); chỉ có một chỗ thì không hiện nút
+nào. Số trên nút đếm **chỗ tô sáng trên màn hình**, không phải số anchor: hai anchor nằm sát nhau
+được gộp thành một chỗ nên số trên nút có thể nhỏ hơn số anchor của ý đó. Nút vẫn chạy khi pane đang khóa và khi xem trên điện thoại. Bạn không phải khai
+báo gì thêm: cứ viết anchor như mục 7.2, engine lo phần còn lại.
+
 **Trang tự dọn cách trình bày khi hiển thị.** `pdftotext -layout` trả về mỗi dòng một thụt đầu dòng
 rất sâu và ngắt dòng cứng giữa câu; nếu để nguyên thì pane bên phải trông như vỡ và highlight nhìn
 như đứt đoạn. Engine tự bỏ thụt đầu dòng, gộp khoảng trắng và nối lại các dòng cùng một đoạn văn,
