@@ -1,6 +1,6 @@
 # DUAL SCIENTIFIC READER — đọc nhanh / đào sâu bài báo khoa học, chạy được trên mọi AI
 
-_Bộ công cụ do **Lin Xiao Nhật** xây dựng và chia sẻ miễn phí. Dùng lại thoải mái; khi dùng hoặc chỉnh
+_Bộ công cụ do **Lin Xiao Nhật** (fb.com/LinXiaoNhat) xây dựng và chia sẻ miễn phí. Dùng lại thoải mái; khi dùng hoặc chỉnh
 sửa, xin giữ dòng credit này và dòng credit ở chân trang báo cáo (xem mục 7, slot `{{CREDIT}}`).
 Đổi tên credit: sửa đúng dòng này và giá trị slot `{{CREDIT}}` khi dựng trang._
 
@@ -349,7 +349,7 @@ bước 1 — xem 7.1**), lưu thành một file `.html` **duy nhất**
 
 | Chỗ thay | Điền gì |
 |---|---|
-| `{{CREDIT}}` | Dòng credit ở chân báo cáo. Mặc định: `Dual Scientific Reader — công cụ đọc bài báo khoa học của Lin Xiao Nhật` |
+| `{{CREDIT}}` | Dòng credit ở chân báo cáo. Mặc định: `Dual Scientific Reader — công cụ đọc bài báo khoa học của Lin Xiao Nhật (fb.com/LinXiaoNhat)` |
 | `{{TITLE}}` | Tiêu đề tab, 2-4 chữ (vd. `Fast Read — Nano bạc`) |
 | `{{CRUMB_HTML}}` | `<b>Paper Fast Read</b>` — deep dive thì `<span>Paper Fast Read</span> › <b>Đào sâu: Phương pháp</b>` |
 | `{{PAPER_TITLE}}` | Nhan đề đầy đủ của bài báo |

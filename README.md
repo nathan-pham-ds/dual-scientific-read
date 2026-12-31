@@ -74,7 +74,7 @@ Activities of Total Phenolics from Thalictrum baicalense Turcz.* **Pathogens** 2
 DOI [10.3390/pathogens15101088](https://doi.org/10.3390/pathogens15101088) — giấy phép
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), được phép chia sẻ lại khi ghi nguồn.
 
-Phần còn lại của bộ công cụ: **Lin Xiao Nhật**. Kho này chưa chọn giấy phép — nếu muốn người khác
+Phần còn lại của bộ công cụ: **Lin Xiao Nhật** · [fb.com/LinXiaoNhat](https://www.facebook.com/LinXiaoNhat). Kho này chưa chọn giấy phép — nếu muốn người khác
 dùng lại và sửa đổi hợp pháp, hãy thêm một file `LICENSE` (ví dụ MIT hoặc CC BY 4.0).
 
-Có ý tưởng muốn tự động hóa công việc của bạn bằng AI? Nhắn cho Nhật.
+Có ý tưởng muốn tự động hóa công việc của bạn bằng AI? Nhắn cho Nhật qua [fb.com/LinXiaoNhat](https://www.facebook.com/LinXiaoNhat).
