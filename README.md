@@ -1,4 +1,4 @@
-# Dual Scientific Read
+# Dual Scientific Reader
 
 Bộ công cụ đọc bài báo khoa học bằng AI, do **Lin Xiao Nhật** xây dựng và chia sẻ miễn phí.
 
@@ -34,7 +34,7 @@ Trang chạy hoàn toàn ngoại tuyến: không CDN, không font ngoài, mở b
 | `kiem-tra-anchor.py` | Trình kiểm: anchor có thật trên đúng trang chưa, mọi con số có nằm trong vùng tô sáng của chính nó chưa (chỉ cần Python, không cần thư viện) |
 | `vi-du-that-fast-read.html` | **Ví dụ thật**: một bản đọc nhanh hoàn chỉnh trên bài báo thật, đã qua ba vòng phản biện độc lập |
 | `vi-du-bao-cao.html` | Ví dụ tối giản trên một bài giả định, để xem cấu trúc |
-| `dual-scientific-read.zip` | Cả 6 file trên, đóng gói sẵn |
+| `dual-scientific-reader.zip` | Cả 6 file trên, đóng gói sẵn |
 
 ## Vì sao lại cần nhiều quy tắc đến vậy
 
