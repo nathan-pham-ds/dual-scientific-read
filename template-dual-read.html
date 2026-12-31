@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/* ===== Dual Read (portable, no network) — trái = báo cáo, phải = toàn văn bài báo, nối nhau bằng data-refs ===== */
+:root{
+  --bg:#f3f5f7; --surface:#fff; --sunk:#e9edf1; --fg:#17202a; --muted:#5b6876; --line:#d4dbe2;
+  --accent:#1f4fbf; --accent-soft:#e3eafb; --mark:#f2b705; --mark-soft:rgba(242,183,5,.34);
+  --lock:#7a3fc2; --lock-soft:#efe6fa;
+  --f-ui:"Be Vietnam Pro","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --surface:#18202a; --sunk:#0d1217; --fg:#e4e9ef; --muted:#93a1b0; --line:#2a3542;
+  --accent:#7ea2ff; --accent-soft:#1d2a47; --lock:#c39bff; --lock-soft:#2b1f40;
+  --mark:#f2b705; --mark-soft:rgba(242,183,5,.26); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --surface:#18202a; --sunk:#0d1217; --fg:#e4e9ef; --muted:#93a1b0; --line:#2a3542;
+  --accent:#7ea2ff; --accent-soft:#1d2a47; --lock:#c39bff; --lock-soft:#2b1f40;
+  --mark:#f2b705; --mark-soft:rgba(242,183,5,.26); color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.55 var(--f-ui);overflow:hidden}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dr-app{height:100%;display:grid;grid-template-rows:auto 1fr}
+.dr-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.dr-crumb{font-size:12.5px;color:var(--muted)} .dr-crumb b{color:var(--fg)}
+.dr-title{flex:1 1 280px;min-width:0;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-credit{margin:26px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+.dr-credit b{color:var(--fg);font-weight:600}
+.dr-chip{font-size:11.5px;font-weight:500;padding:2px 9px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.dr-split{min-height:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.dr-pane{min-height:0;overflow:auto;overscroll-behavior:contain}
+#dr-left{padding:18px 22px 60vh;border-right:1px solid var(--line)}
+#dr-right{position:relative;background:var(--sunk)}
+@media (max-width:820px){
+  .dr-title{flex-basis:100%;order:3}
+  .dr-split{grid-template-columns:1fr;grid-template-rows:55% 45%}
+  #dr-left{border-right:0;border-bottom:1px solid var(--line);padding:14px 16px 30vh}
+}
+[data-refs]{cursor:pointer}
+/* vạch "đang đọc": nằm NGOÀI lề trái để không che chữ; riêng hàng/ô bảng thì dùng
+   viền trong, vì ::before định vị tuyệt đối trên <tr>/<td> không đáng tin cậy */
+[data-refs].dr-live{position:relative}
+[data-refs].dr-live::before{content:"";position:absolute;left:-8px;top:0;bottom:0;width:3px;background:var(--mark)}
+tr[data-refs].dr-live,td[data-refs].dr-live,th[data-refs].dr-live{box-shadow:inset 3px 0 0 var(--mark)}
+tr[data-refs].dr-live::before,td[data-refs].dr-live::before,th[data-refs].dr-live::before{display:none}
+.dr-bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);font-size:12.5px}
+.dr-where{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-where b{color:var(--fg)}
+.dr-lock{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600}
+.dr-lock svg{width:13px;height:13px}
+#dr-right.dr-locked .dr-lock{background:var(--lock-soft);border-color:var(--lock);color:var(--lock)}
+#dr-right.dr-locked{box-shadow:inset 0 0 0 2px var(--lock)}
+.dr-hint{font-size:11.5px;color:var(--muted);padding:6px 12px 0}
+.dr-pages{padding:10px 12px 40vh;display:grid;gap:12px;justify-items:center}
+.dr-page{position:relative;width:100%;max-width:820px;background:var(--surface);border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.18);padding:22px 26px 26px}
+.dr-ptext{white-space:pre-wrap;overflow-wrap:break-word;font-size:13px;line-height:1.62;margin:0}
+.dr-pno{position:absolute;right:8px;bottom:4px;font:10.5px var(--f-mono);color:var(--muted)}
+.dr-page.dr-outline{outline:3px solid var(--mark);outline-offset:-1px}
+mark.dr-mk{background:var(--mark-soft);color:inherit;border-bottom:2px solid var(--mark);border-radius:2px}
+mark.dr-mk.psg{border-bottom-style:dotted}
+.dr-msg{padding:30px;color:var(--muted);text-align:center}
+.dr-ctx{position:fixed;z-index:50;min-width:230px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:4px}
+.dr-ctx button{display:flex;width:100%;text-align:left;gap:8px;border:0;background:none;padding:7px 10px;border-radius:5px;font-size:13px}
+.dr-ctx button:hover,.dr-ctx button:focus-visible{background:var(--bg)}
+.dr-ctx .k{margin-left:auto;color:var(--muted);font-size:11.5px}
+.dr-toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:7px 14px;border-radius:6px;font-size:12.5px;z-index:60}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* ===== CSS riêng của báo cáo (host) nằm dưới đây ===== */
+{{REPORT_CSS}}
+</style>
+
+<div class="dr-app">
+  <header class="dr-top">
+    <nav class="dr-crumb" aria-label="Vị trí">{{CRUMB_HTML}}</nav>
+    <div class="dr-title">{{PAPER_TITLE}}</div>
+    {{CHIPS_HTML}}
+  </header>
+  <div class="dr-split">
+    <main class="dr-pane" id="dr-left">
+{{REPORT_HTML}}
+      <p class="dr-credit">{{CREDIT}}</p>
+    </main>
+    <aside class="dr-pane" id="dr-right" aria-label="Bài báo">
+      <div class="dr-bar">
+        <div class="dr-where" id="dr-where"></div>
+        <button class="dr-lock" id="dr-lockBtn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path id="dr-shackle" d="M5 7V5a3 3 0 0 1 6 0"/></svg>
+          <span id="dr-lockTxt"></span>
+        </button>
+      </div>
+      <div class="dr-hint" id="dr-hint"></div>
+      <div class="dr-pages" id="dr-pages"></div>
+    </aside>
+  </div>
+</div>
+<div class="dr-ctx" id="dr-ctx" role="menu" hidden></div>
+<div class="dr-toast" id="dr-toast" role="status" hidden></div>
+
+<script>
+/* ===== SLOT 1/2: toàn văn bài báo, MỘT phần tử mảng = MỘT trang PDF, theo đúng thứ tự.
+   ĐIỀN Ô NÀY TRƯỚC TIÊN, trước khi viết một chữ nào của báo cáo.
+   PAPER_PAGES[0] là trang 1. Dán text đã trích (pdftotext/trình đọc PDF) vào đây.
+   Nguyên văn, đủ, theo đúng thứ tự đọc: KHÔNG gộp, KHÔNG cắt ngắn, KHÔNG đảo, KHÔNG tóm tắt,
+   và KHÔNG BAO GIỜ dựng lại text bài báo từ những gì bạn đã rút ra.
+   Dán xong kiểm lại: text trang N có kết thúc đúng chỗ trang N của bản gốc kết thúc không?
+   Nhớ escape 4 thứ: \ -> \\ , ` -> \` , ${ -> \${ , và thẻ đóng script <\/script (thêm dấu \)
+   (dùng chuỗi template nên xuống dòng, dấu tiếng Việt, <, >, & đều giữ nguyên được) ===== */
+window.PAPER_PAGES = [
+{{PAPER_PAGES_JS}}
+];
+window.DR_CONFIG = {lang:"{{LANG}}", initial:null, menu:[]};
+</script>
+<script>
+/* ===== DualRead engine (portable) — không sửa; cấu hình qua DR_CONFIG, mở rộng qua DualRead API ===== */
+(function(){
+const STR = {
+  vi:{empty:"Chưa dán toàn văn bài báo vào PAPER_PAGES.", follow:"Theo dõi", locked:"Đã khóa", at:"Đang theo:", page:"tr.",
+      hint:"Bài báo bên phải tự chạy tới đoạn bạn đang đọc bên trái. Chuột phải (hoặc bấm nút) để khóa tại chỗ.",
+      lockHere:"Khóa bài báo tại vị trí này", unlock:"Mở khóa, theo dõi lại", jump:"Về đoạn đang đọc",
+      lockedAt:"Đã khóa tại tr.", lockedNote:"bên trái đọc tiếp không làm bài báo chạy",
+      tLock:"Đã khóa bài báo tại vị trí này", tUnlock:"Bài báo theo dõi lại phần bạn đang đọc",
+      miss:"Không tìm thấy đoạn trích trên trang"},
+  en:{empty:"PAPER_PAGES is empty: paste the paper's full text.", follow:"Following", locked:"Locked", at:"Showing:", page:"p.",
+      hint:"The paper follows what you read on the left. Right-click (or use the button) to lock it in place.",
+      lockHere:"Lock the paper here", unlock:"Unlock and follow again", jump:"Back to the passage I am reading",
+      lockedAt:"Locked at p.", lockedNote:"scrolling the report no longer moves the paper",
+      tLock:"Paper locked here", tUnlock:"Paper follows your reading again",
+      miss:"Anchor text not found on that page"}
+};
+const CFG = Object.assign({lang:"vi", initial:null, menu:[]}, window.DR_CONFIG || {});
+const S = STR[CFG.lang] || STR.vi;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const left = $("dr-left"), right = $("dr-right"), pagesEl = $("dr-pages"), ctx = $("dr-ctx");
+$("dr-lockTxt").textContent = S.follow; $("dr-hint").textContent = S.hint;
+
+/* --- chuẩn hóa: NFKD -> bỏ dấu tổ hợp -> đ/Đ -> d -> thường -> bỏ khoảng trắng và gạch nối --- */
+const normChar = ch => ch.normalize("NFKD").replace(/\p{M}/gu,"").replace(/[đĐ]/g,"d").toLowerCase()
+                         .replace(/[\s\u00AD\u2010\u2011\u2012\u2013\u2014-]+/g,"");
+const norm = s => [...String(s)].map(normChar).join("");
+/* nstr = chuỗi đã chuẩn hóa; map[j] / mapE[j] = vị trí đầu / cuối (trong chuỗi gốc) của ký tự gốc
+   sinh ra ký tự chuẩn hóa thứ j. Dùng mapE để không cắt đôi cặp surrogate (emoji, ký tự ngoài BMP). */
+function indexText(raw){
+  let nstr = ""; const map = [], mapE = []; const chars = [...String(raw)]; let off = 0;
+  for (const ch of chars){ const k = normChar(ch);
+    /* duyệt theo ĐƠN VỊ UTF-16 (k[u]) chứ không theo code point, để nstr và map luôn cùng chỉ số:
+       indexOf() đếm theo đơn vị UTF-16, nếu đếm theo code point thì emoji sẽ làm lệch vị trí. */
+    for (let u = 0; u < k.length; u++){ nstr += k[u]; map.push(off); mapE.push(off + ch.length); }
+    off += ch.length; }
+  return {nstr, map, mapE};
+}
+const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+/* --- dọn text trang khi HIỂN THỊ (không đụng tới dữ liệu) ---
+   pdftotext -layout cho ra mỗi dòng một thụt đầu dòng to và ngắt dòng cứng giữa câu, nên pane
+   bên phải trông như vỡ. Hàm này: bỏ thụt đầu dòng, gộp khoảng trắng, nối lại các dòng cùng một
+   đoạn văn (dòng không kết thúc bằng dấu câu + dòng sau bắt đầu bằng chữ thường), GIỮ dòng trống
+   làm ranh giới đoạn, và GIỮ nguyên dòng trông như hàng bảng / tiêu đề (từ 2 cụm 2+ khoảng trắng
+   trở lên, hoặc phần lớn là chữ số). Chỉ xóa/thêm KHOẢNG TRẮNG, không bao giờ đổi một ký tự nào
+   khác, nên phép khớp anchor (vốn bỏ qua khoảng trắng) không hề bị ảnh hưởng.
+   Tắt đi bằng DR_CONFIG = {reflow:false} nếu muốn giữ y nguyên bố cục gốc. */
+function reflow(raw){
+  const src = String(raw).replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
+  const rows = [];
+  for (const line of src.split("\n")){
+    const t = line.trim();
+    if (!t){ rows.push({blank:true, pre:false, text:""}); continue; }
+    const gaps = (t.match(/ {2,}/g) || []).length;             // cụm 2+ khoảng trắng bên trong
+    const solid = t.replace(/\s+/g, "");
+    const digits = (solid.match(/\d/g) || []).length;
+    const pre = gaps >= 2 || (solid.length > 0 && digits / solid.length >= .4);
+    rows.push({blank:false, pre, text: pre ? t.replace(/ {2,}/g, "  ") : t.replace(/\s+/g, " ")});
+  }
+  const out = [];
+  for (const r of rows){
+    const p = out[out.length - 1];
+    if (!r.blank && !r.pre && p && !p.blank && !p.pre
+        && !/[.!?:;…)\]"»”’]$/.test(p.text)                    // dòng trước chưa hết câu
+        && /^\p{Ll}/u.test(r.text)){                           // dòng sau là phần nối tiếp
+      p.text += (/[-\u00AD\u2010\u2011]$/.test(p.text) ? "" : " ") + r.text;
+      continue;
+    }
+    out.push(r);
+  }
+  return out.map(r => r.text).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/* --- dựng khung trang --- */
+const REC = [];           // REC[pageNo] = {el, body, raw, nstr, map}
+const PAGES = Array.isArray(window.PAPER_PAGES) ? window.PAPER_PAGES : [];
+if (!PAGES.length) pagesEl.innerHTML = `<div class="dr-msg">${esc(S.empty)}</div>`;
+PAGES.forEach((txt, i) => {
+  const n = i + 1;
+  const el = document.createElement("div");
+  el.className = "dr-page"; el.dataset.p = String(n);
+  el.innerHTML = `<p class="dr-ptext"></p><span class="dr-pno">${S.page} ${n}</span>`;
+  const body = el.querySelector(".dr-ptext");
+  const raw = CFG.reflow === false ? String(txt == null ? "" : txt) : reflow(txt == null ? "" : txt);
+  body.textContent = raw;
+  pagesEl.append(el);
+  REC[n] = Object.assign({el, body, raw}, indexText(raw));
+});
+
+/* --- tìm khoảng ký tự gốc cho một anchor --- */
+/* {"p":N,"t":"..."} = cụm chính xác; {"p":N,"t":"đầu","e":"cuối"} = cả đoạn từ đầu t tới hết e */
+function rangeOf(ref){
+  const r = REC[ref.p];
+  if (!r) return null;                              // trang không tồn tại
+  const a = norm(ref.t);
+  if (!a) return {r, span:null};
+  const at = r.nstr.indexOf(a);
+  if (at < 0) return {r, span:null};                // không thấy t trên trang
+  let end = at + a.length;
+  if (ref.e !== undefined && ref.e !== null && ref.e !== ""){
+    const z = norm(ref.e);
+    if (!z) return {r, span:null};
+    const to = r.nstr.indexOf(z, at);
+    if (to < 0) return {r, span:null};              // không thấy e sau t
+    end = to + z.length;
+  }
+  return {r, span:[r.map[at], r.mapE[end - 1]], psg: !!ref.e};
+}
+
+/* --- vẽ / xóa highlight bằng cách dựng lại nội dung text của trang --- */
+const dirty = new Set();
+function clear(){
+  dirty.forEach(n => { const r = REC[n]; if (r){ r.body.textContent = r.raw; } });
+  dirty.clear();
+  pagesEl.querySelectorAll(".dr-outline").forEach(n => n.classList.remove("dr-outline"));
+}
+/* trả về Map(pageNo -> mảng span đã gộp, theo đúng thứ tự các thẻ <mark> trên trang) */
+function paint(byPage){
+  const out = new Map();
+  byPage.forEach((spans, n) => {
+    const r = REC[n]; if (!r) return;
+    spans.sort((x, y) => x.s - y.s);
+    const merged = [];
+    for (const sp of spans){ const p = merged[merged.length - 1];
+      if (p && sp.s <= p.e){ p.e = Math.max(p.e, sp.e); p.psg = p.psg && sp.psg; } else merged.push({...sp}); }
+    let html = "", cur = 0;
+    for (const sp of merged){
+      html += esc(r.raw.slice(cur, sp.s)) + `<mark class="dr-mk${sp.psg ? " psg" : ""}">` + esc(r.raw.slice(sp.s, sp.e)) + "</mark>";
+      cur = sp.e;
+    }
+    html += esc(r.raw.slice(cur));
+    r.body.innerHTML = html;
+    dirty.add(n);
+    out.set(n, merged);
+  });
+  return out;
+}
+function where(label, p){ $("dr-where").innerHTML = `${esc(S.at)} <b>${esc(label || "")}</b>${p ? ` · ${esc(S.page)} ${p}` : ""}`; }
+
+let locked = false, activeEl = null;
+function follow(refs, label, scroll = true){
+  clear();
+  const byPage = new Map(); let firstPage = null, missed = 0, hit = 0;
+  for (const ref of (refs || [])){
+    const m = rangeOf(ref);
+    if (!m) continue;
+    if (!m.span){ m.r.el.classList.add("dr-outline"); missed++; if (!firstPage) firstPage = {el:m.r.el, miss:true}; continue; }
+    hit++;
+    const list = byPage.get(ref.p) || []; list.push({s:m.span[0], e:m.span[1], psg:m.psg}); byPage.set(ref.p, list);
+    /* anchor ĐẦU TIÊN trong data-refs là anchor được cuộn tới, kể cả khi nó nằm dưới các anchor khác */
+    if (!firstPage || firstPage.miss) firstPage = {p:ref.p, s:m.span[0]};
+  }
+  const painted = paint(byPage);
+  if (!firstPage) return;
+  if (locked) return;
+  where(label, (refs && refs[0] && refs[0].p) || 0);
+  if (!hit && missed) toast(S.miss);
+  if (!scroll) return;
+  let target = null;
+  if (firstPage.miss) target = firstPage.el;
+  else {
+    const merged = painted.get(firstPage.p) || [];
+    let idx = merged.findIndex(sp => firstPage.s >= sp.s && firstPage.s < sp.e);
+    if (idx < 0) idx = 0;
+    const marks = REC[firstPage.p].body.querySelectorAll("mark.dr-mk");
+    target = marks[idx] || marks[0] || REC[firstPage.p].el;
+  }
+  const y = target.getBoundingClientRect().top - right.getBoundingClientRect().top + right.scrollTop - right.clientHeight * .28;
+  right.scrollTo({top: Math.max(0, y), behavior: smooth()});
+}
+
+const refsOf = el => { try { return JSON.parse(el.dataset.refs) || []; } catch(e){ return []; } };
+const labelOf = el => el.dataset.label || ((el.querySelector("h1,h2,h3,h4,b,strong,td") || el).textContent.trim().slice(0, 60));
+function activate(el){ if (activeEl) activeEl.classList.remove("dr-live"); activeEl = el; el.classList.add("dr-live"); follow(refsOf(el), labelOf(el), true); }
+left.addEventListener("mouseover", e => { const el = e.target.closest("[data-refs]"); if (el && el !== activeEl) activate(el); });
+left.addEventListener("focusin", e => { const el = e.target.closest("[data-refs]"); if (el) activate(el); });
+left.addEventListener("click", e => { const el = e.target.closest("[data-refs]"); if (el) activate(el); });
+let raf = 0;
+function spy(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+  const band = left.getBoundingClientRect().top + left.clientHeight * .35; let best = null;
+  for (const el of left.querySelectorAll("[data-refs]")){ const r = el.getBoundingClientRect();
+    if (r.height && r.top <= band && r.bottom > band - 40) best = el; }
+  if (best && best !== activeEl) activate(best);
+}); }
+left.addEventListener("scroll", spy, {passive:true});
+
+function setLock(v, quiet){
+  locked = v; right.classList.toggle("dr-locked", v);
+  $("dr-lockBtn").setAttribute("aria-pressed", String(v)); $("dr-lockTxt").textContent = v ? S.locked : S.follow;
+  $("dr-shackle").setAttribute("d", v ? "M5 7V5a3 3 0 0 1 6 0v2" : "M5 7V5a3 3 0 0 1 6 0");
+  if (v){ const pg = [...pagesEl.querySelectorAll(".dr-page")].find(p => p.offsetTop + p.offsetHeight > right.scrollTop + 60);
+    $("dr-where").innerHTML = `<b>${esc(S.locked)}</b>${pg ? ` · ${esc(S.lockedAt)} ${pg.dataset.p}` : ""} · ${esc(S.lockedNote)}`; }
+  else if (activeEl) follow(refsOf(activeEl), labelOf(activeEl), true);
+  if (!quiet) toast(v ? S.tLock : S.tUnlock);
+}
+$("dr-lockBtn").addEventListener("click", () => setLock(!locked));
+function openMenu(x, y){
+  const items = [{label: locked ? S.unlock : S.lockHere, k:"L", run:() => setLock(!locked)},
+                 {label: S.jump, k:"J", run:() => { if (locked) setLock(false, true); if (activeEl) activate(activeEl); }},
+                 ...(CFG.menu || []).map(m => ({label:m.label, run:() => { if (locked) setLock(false, true); m.run(); }}))];
+  ctx.innerHTML = items.map((m, i) => `<button type="button" role="menuitem" data-i="${i}">${esc(m.label)}${m.k ? `<span class="k">${m.k}</span>` : ""}</button>`).join("");
+  ctx._items = items; ctx.hidden = false;
+  ctx.style.left = Math.min(x, innerWidth - ctx.offsetWidth - 8) + "px";
+  ctx.style.top = Math.min(y, innerHeight - ctx.offsetHeight - 8) + "px";
+  ctx.querySelector("button").focus();
+}
+document.addEventListener("contextmenu", e => { if (!e.target.closest(".dr-split")) return; e.preventDefault(); openMenu(e.clientX, e.clientY); });
+ctx.addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (!b) return; ctx.hidden = true; ctx._items[+b.dataset.i].run(); });
+document.addEventListener("click", e => { if (!ctx.hidden && !e.target.closest("#dr-ctx")) ctx.hidden = true; });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ ctx.hidden = true; return; }
+  if (e.target.matches && e.target.matches("input,textarea,select,[contenteditable]")) return;
+  if (e.key === "l" || e.key === "L") setLock(!locked);
+  if ((e.key === "j" || e.key === "J") && activeEl){ if (locked) setLock(false, true); activate(activeEl); }
+});
+let tt = 0; function toast(m){ const t = $("dr-toast"); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 2200); }
+
+window.DualRead = {
+  follow, setLock, isLocked: () => locked, toast,
+  rescan: () => { activeEl = null; spy(); },
+  /* dùng cho test/kiểm tra: trả về true nếu anchor khớp trên đúng trang */
+  check: ref => { const m = rangeOf(ref); return !!(m && m.span); },
+  _rangeOf: rangeOf, _norm: norm, _indexText: indexText
+};
+if (CFG.initial) follow(CFG.initial.refs, CFG.initial.label, true); else { where("", 0); spy(); }
+})();
+</script>
+<script>
+/* ===== SLOT 2/2: JS riêng của báo cáo (nếu có). Gọi DualRead.rescan() sau khi render lại #dr-left. ===== */
+{{REPORT_JS}}
+</script>
+</html>

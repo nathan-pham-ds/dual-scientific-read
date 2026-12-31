@@ -1,0 +1,1427 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fast Read — T. baicalense</title>
+<style>
+/* ===== Dual Read (portable, no network) — trái = báo cáo, phải = toàn văn bài báo, nối nhau bằng data-refs ===== */
+:root{
+  --bg:#f3f5f7; --surface:#fff; --sunk:#e9edf1; --fg:#17202a; --muted:#5b6876; --line:#d4dbe2;
+  --accent:#1f4fbf; --accent-soft:#e3eafb; --mark:#f2b705; --mark-soft:rgba(242,183,5,.34);
+  --lock:#7a3fc2; --lock-soft:#efe6fa;
+  --f-ui:"Be Vietnam Pro","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --surface:#18202a; --sunk:#0d1217; --fg:#e4e9ef; --muted:#93a1b0; --line:#2a3542;
+  --accent:#7ea2ff; --accent-soft:#1d2a47; --lock:#c39bff; --lock-soft:#2b1f40;
+  --mark:#f2b705; --mark-soft:rgba(242,183,5,.26); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --surface:#18202a; --sunk:#0d1217; --fg:#e4e9ef; --muted:#93a1b0; --line:#2a3542;
+  --accent:#7ea2ff; --accent-soft:#1d2a47; --lock:#c39bff; --lock-soft:#2b1f40;
+  --mark:#f2b705; --mark-soft:rgba(242,183,5,.26); color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.55 var(--f-ui);overflow:hidden}
+*{box-sizing:border-box}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dr-app{height:100%;display:grid;grid-template-rows:auto 1fr}
+.dr-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.dr-crumb{font-size:12.5px;color:var(--muted)} .dr-crumb b{color:var(--fg)}
+.dr-title{flex:1 1 280px;min-width:0;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-credit{margin:26px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+.dr-credit b{color:var(--fg);font-weight:600}
+.dr-chip{font-size:11.5px;font-weight:500;padding:2px 9px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.dr-split{min-height:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.dr-pane{min-height:0;overflow:auto;overscroll-behavior:contain}
+#dr-left{padding:18px 22px 60vh;border-right:1px solid var(--line)}
+#dr-right{position:relative;background:var(--sunk)}
+@media (max-width:820px){
+  .dr-title{flex-basis:100%;order:3}
+  .dr-split{grid-template-columns:1fr;grid-template-rows:55% 45%}
+  #dr-left{border-right:0;border-bottom:1px solid var(--line);padding:14px 16px 30vh}
+}
+[data-refs]{cursor:pointer}
+/* vạch "đang đọc": nằm NGOÀI lề trái để không che chữ; riêng hàng/ô bảng thì dùng
+   viền trong, vì ::before định vị tuyệt đối trên <tr>/<td> không đáng tin cậy */
+[data-refs].dr-live{position:relative}
+[data-refs].dr-live::before{content:"";position:absolute;left:-8px;top:0;bottom:0;width:3px;background:var(--mark)}
+tr[data-refs].dr-live,td[data-refs].dr-live,th[data-refs].dr-live{box-shadow:inset 3px 0 0 var(--mark)}
+tr[data-refs].dr-live::before,td[data-refs].dr-live::before,th[data-refs].dr-live::before{display:none}
+.dr-bar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);font-size:12.5px}
+.dr-where{flex:1;min-width:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dr-where b{color:var(--fg)}
+.dr-lock{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 10px;font-size:12px;font-weight:600}
+.dr-lock svg{width:13px;height:13px}
+#dr-right.dr-locked .dr-lock{background:var(--lock-soft);border-color:var(--lock);color:var(--lock)}
+#dr-right.dr-locked{box-shadow:inset 0 0 0 2px var(--lock)}
+.dr-hint{font-size:11.5px;color:var(--muted);padding:6px 12px 0}
+.dr-pages{padding:10px 12px 40vh;display:grid;gap:12px;justify-items:center}
+.dr-page{position:relative;width:100%;max-width:820px;background:var(--surface);border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.18);padding:22px 26px 26px}
+.dr-ptext{white-space:pre-wrap;overflow-wrap:break-word;font-size:13px;line-height:1.62;margin:0}
+.dr-pno{position:absolute;right:8px;bottom:4px;font:10.5px var(--f-mono);color:var(--muted)}
+.dr-page.dr-outline{outline:3px solid var(--mark);outline-offset:-1px}
+mark.dr-mk{background:var(--mark-soft);color:inherit;border-bottom:2px solid var(--mark);border-radius:2px}
+mark.dr-mk.psg{border-bottom-style:dotted}
+.dr-msg{padding:30px;color:var(--muted);text-align:center}
+.dr-ctx{position:fixed;z-index:50;min-width:230px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:4px}
+.dr-ctx button{display:flex;width:100%;text-align:left;gap:8px;border:0;background:none;padding:7px 10px;border-radius:5px;font-size:13px}
+.dr-ctx button:hover,.dr-ctx button:focus-visible{background:var(--bg)}
+.dr-ctx .k{margin-left:auto;color:var(--muted);font-size:11.5px}
+.dr-toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:7px 14px;border-radius:6px;font-size:12.5px;z-index:60}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* ===== CSS riêng của báo cáo (host) nằm dưới đây ===== */
+.rp-head{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+.rp-head h1{font-size:17px;line-height:1.35;margin:0 0 8px}
+.rp-meta{margin:0 0 6px;color:var(--muted);font-size:12.5px;line-height:1.6}
+.rp-meta a{color:var(--accent)}
+.rp-note{margin:6px 0;color:var(--muted);font-size:11.8px;font-style:italic}
+#dr-left h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);
+  margin:20px 0 7px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+#dr-left h2.rp-small-h{text-transform:none;letter-spacing:0;font-size:12.5px}
+#dr-left ul,#dr-left ol{margin:0;padding-left:20px}
+#dr-left li{margin:0 0 9px}
+#dr-left p{margin:0 0 9px}
+.rp-own{background:var(--accent-soft);color:var(--accent);border-radius:4px;padding:0 5px;
+  font-size:11.5px;font-weight:600;white-space:nowrap}
+.rp-verdict{background:var(--sunk);border-left:3px solid var(--accent);padding:10px 12px;border-radius:0 6px 6px 0}
+.rp-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.rp-tbl th,.rp-tbl td{border:1px solid var(--line);padding:6px 7px;vertical-align:top;text-align:left}
+.rp-tbl th{background:var(--sunk);color:var(--muted);font-size:11.5px;white-space:nowrap}
+.rp-tbl td:nth-child(n+3){text-align:center;white-space:nowrap;color:var(--mark)}
+.rp-tbl a{color:var(--accent)}
+.rp-why{display:block;margin-top:5px;color:var(--muted);font-size:12px}
+.rp-next li{margin-bottom:6px}
+.rp-small{font-size:12.3px;color:var(--muted)}
+.rp-disc{margin-top:18px;padding-top:9px;border-top:1px solid var(--line);
+  color:var(--muted);font-size:11.8px;font-style:italic}
+.dd-step{border:1px solid var(--line);border-radius:7px;padding:9px 11px;margin:0 0 8px;background:var(--surface)}
+.dd-step .dd-n{display:inline-block;min-width:20px;font-weight:700;color:var(--accent)}
+.dd-k{font-size:11.5px;color:var(--muted)}
+#dr-left details{border:1px solid var(--line);border-radius:6px;padding:5px 9px;margin:6px 0;background:var(--sunk)}
+#dr-left details summary{cursor:pointer;font-size:12.3px}
+#dr-left details p{margin:6px 0 2px;font-size:12.3px;color:var(--muted)}
+.dd-from{background:var(--sunk);border:1px dashed var(--line);border-radius:7px;padding:10px 12px;margin-bottom:14px}
+.dd-from h3{margin:0 0 6px;font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+#dr-left{counter-reset:ddstep}
+.dd-step{counter-increment:ddstep;position:relative;padding-left:42px}
+.dd-step::before{content:"A" counter(ddstep);position:absolute;left:11px;top:9px;
+  font-weight:700;color:var(--accent);font-size:12.5px}
+
+</style>
+
+<div class="dr-app">
+  <header class="dr-top">
+    <nav class="dr-crumb" aria-label="Vị trí"><b>Paper Fast Read</b></nav>
+    <div class="dr-title">Optimization of Extraction Process and Antioxidant and Antibacterial Activities of Total Phenolics from Thalictrum baicalense Turcz</div>
+    <span class="dr-chip">Lăng kính: dược phẩm</span><span class="dr-chip">In vitro</span><span class="dr-chip">Box–Behnken RSM</span>
+  </header>
+  <div class="dr-split">
+    <main class="dr-pane" id="dr-left">
+<header class="rp-head" data-label="Nhận dạng bài báo"
+ data-refs='[{"p":1,"t":"Pathogens 2026, 15, 1088","e":"pathogens15101088"},{"p":1,"t":"Published: 16 October 2026"},{"p":1,"t":"Lili Wu, Boyuan Liu , Jiawen Yao and Sha Li *","e":"School of Bioengineering, Zunyi Medical University"}]'>
+  <h1>Optimization of Extraction Process and Antioxidant and Antibacterial Activities of Total Phenolics from <i>Thalictrum baicalense</i> Turcz</h1>
+  <p class="rp-meta"><b>Tác giả:</b> Lili Wu, Boyuan Liu, Jiawen Yao, Sha Li — School of Bioengineering, Zunyi Medical University, Zhuhai, Trung Quốc ·
+  <b>Nơi đăng:</b> <i>Pathogens</i> (MDPI), tập 15, bài số 1088, đăng ngày 16 October 2026 ·
+  <b>DOI:</b> <a href="https://doi.org/10.3390/pathogens15101088">10.3390/pathogens15101088</a> ·
+  <b>Loại bài:</b> nghiên cứu gốc, đã bình duyệt.</p>
+  <p class="rp-note">Quy ước: mọi con số dưới đây giữ nguyên dấu thập phân của bài gốc (dấu chấm), để đối chiếu được từng chữ số với bản bài báo bên phải.</p>
+</header>
+
+<h2>TL;DR</h2>
+<p data-label="TL;DR"
+ data-refs='[{"p":1,"t":"In this study, response surface methodology","e":"comparable to those of vitamin C."},{"p":1,"t":"whereas weaker activity was observed against the Gram-negative","e":"bacterium Escherichia coli."}]'>
+Bài dùng mặt đáp ứng Box–Behnken để tối ưu chiết siêu âm tổng phenolic từ <i>Thalictrum baicalense</i>, đạt 15.116 mg GAE/g, rồi thử chống oxy hóa và kháng khuẩn in vitro: hoạt tính rõ trên <i>Staphylococcus aureus</i>, yếu hơn hẳn trên <i>Escherichia coli</i>. Phần cơ chế chỉ ở mức đề xuất, và chính tác giả nói rõ dữ liệu chưa chứng minh được một cơ chế chống màng sinh học đặc hiệu.</p>
+
+<h2>Vấn đề &amp; cách tiếp cận</h2>
+<ul>
+<li data-label="Lỗ hổng bài tự nêu"
+ data-refs='[{"p":2,"t":"However, current research on T. baicalense","e":"remain largely unexplored."},{"p":2,"t":"no study to date has reported its use for optimizing UASE","e":"total phenolics from T. baicalense."}]'>
+<b>Lỗ hổng:</b> nghiên cứu về <i>T. baicalense</i> tới nay tập trung vào alkaloid, nấm cộng sinh và hệ gen lục lạp; cách chiết tổng phenolic cùng hoạt tính chống oxy hóa — kháng khuẩn của loài này gần như chưa được khảo sát, và chưa bài nào dùng mặt đáp ứng để tối ưu chiết siêu âm cho loài này.</li>
+
+<li data-label="Mẫu và điều kiện chiết"
+ data-refs='[{"p":2,"t":"Whole herbs of T. baicalense were collected","e":"deposited at Zunyi Medical University"},{"p":4,"t":"We accurately weighed 4.0 g","e":"set the ultrasonic power to 120 W"},{"p":3,"t":"ultrasonic cleaner (Model SB-5200DTD, Ningbo Scientz Biotech-","e":"at a fixed frequency of 40 kHz"}]'>
+<b>Mẫu và chiết:</b> toàn cây <i>T. baicalense</i> thu tại Chengdu City, Sichuan Province; tiêu bản 2022-dp-5 do Zhang Jun (Kunming GenPHYTech Co., Ltd.) định danh, lưu tại Zunyi Medical University. Chiết 4.0 g bột dược liệu, tỉ lệ rắn/lỏng 1:10 (g:mL), trong bể siêu âm Model SB-5200DTD (Ningbo Scientz Biotechnology Co., Ltd.) tần số 40 kHz, công suất làm việc 120 W.</li>
+
+<li data-label="Thiết kế thí nghiệm"
+ data-refs='[{"p":4,"t":"With ultrasonic temperature at 40","e":"Design-Expert software (version 13.0)"},{"p":3,"t":"measured at 765 nm"}]'>
+<b>Thiết kế:</b> khảo sát đơn yếu tố ba yếu tố (nhiệt độ, thời gian, nồng độ ethanol) quanh một điều kiện nền chung, rồi Box–Behnken ba yếu tố — ba mức, xử lý bằng Design-Expert phiên bản 13.0. Tổng phenolic định lượng bằng Folin–Ciocalteu, đo ở 765 nm, quy về đương lượng acid gallic.</li>
+</ul>
+
+<h2>Kết quả chính</h2>
+<ul>
+<li data-label="Điều kiện tối ưu và hiệu suất"
+ data-refs='[{"p":12,"t":"The model predicted optimal extraction conditions","e":"within the studied design space."}]'>
+<b>Điều kiện tối ưu và hiệu suất (Mục 3.6, tr. 12):</b> mô hình cho 72.113 min, 32.290 độ C, 48.614% ethanol, dự đoán 15.005 mg GAE/g. Quy tròn thành 72 min, 32 độ C, 49% ethanol, ba lần kiểm chứng độc lập cho trung bình 15.116 mg GAE/g (RSD = 0.13%), nằm trong khoảng dự đoán 95% là 14.53–15.48 mg GAE/g do chính tác giả tính.</li>
+
+<li data-label="Thứ hạng ba yếu tố" data-nocov="tự tính: 7.61, 5.25, 3.19 (tổng bình phương của số hạng bậc nhất cộng số hạng bậc hai cùng một yếu tố, cộng từ cột Sum of Squares của bảng ANOVA)"
+ data-refs='[{"p":9,"t":"The F-values revealed","e":"extraction time (B)."},{"p":10,"t":"Table 4. Analysis of variance for response surface model.","e":"166.87"}]'>
+<b>Thứ hạng ảnh hưởng — tự tính lại từ Bảng 4 (tr. 9–10):</b> tác giả xếp nhiệt độ (A) &gt; nồng độ ethanol (C) &gt; thời gian (B); đúng nếu chỉ xét số hạng bậc nhất (F = 122.06 · 60.65 · 5.75). Nhưng tự tính lại, cộng cả số hạng bậc hai của cùng yếu tố, thứ hạng đảo thành C (7.61) &gt; A (5.25) &gt; B (3.19), và riêng số hạng bậc hai của ethanol có F = 166.87 — lớn nhất trong cả bảng. Bài không nói rõ mình xếp theo cách nào. <span class="rp-own">đánh giá riêng</span> cho cách xếp thứ hai.</li>
+
+<li data-label="Hoạt tính chống oxy hóa"
+ data-refs='[{"p":12,"t":"As shown in Figure 4A, the DPPH radical","e":"(77.19–86.76%)"}]'>
+<b>Chống oxy hóa (Mục 3.7, tr. 12):</b> DPPH đạt (83.41 ± 0.37)% ở 33.33 µg GAE/mL — đây là mức <i>cao nhất đã khảo sát trong dãy DPPH</i> 6.67–33.33 µg GAE/mL, nên phải đọc là một biên (≥), không phải điểm tối ưu; tác giả ghi rõ giá trị này <i>thấp hơn</i> Vc (89.66 ± 0.38%) ở cùng nồng độ. ABTS⁺ đạt đỉnh của dãy là 94.70% ở 8 µg GAE/mL, nhỉnh hơn Vc (93.10%), rồi ổn định 94.51–94.69% trong dãy 12–20 µg GAE/mL so với Vc 94.97–95.01%. Hydroxyl 73.43–78.95% trong dãy 0.77–3.85 µg GAE/mL; tác giả tự gọi mức này là <i>trung bình</i> và nêu Vc ở 77.19–86.76%.</li>
+
+<li data-label="Hoạt tính kháng khuẩn"
+ data-refs='[{"p":13,"t":"The inhibition rate against E. coli increased","e":"consistent with the inhibition rate results."},{"p":15,"t":"this does not establish comparable efficacy"},{"p":14,"t":"Statistical significance for A, B, H,","e":"ns, not significant."}]'>
+<b>Kháng khuẩn (Mục 3.8, tr. 13):</b> trên <i>S. aureus</i>, ức chế (90.34 ± 0.1)% ở 570 µg GAE/mL, không khác biệt có ý nghĩa so với đối chứng dương carbenicillin (Car) ở cùng nồng độ (p &gt; 0.05) — nhưng phần Kết luận của chính tác giả viết thêm ngay rằng <i>"this does not establish comparable efficacy"</i>. Kết quả yếu hơn mà tác giả cũng nêu: trên <i>E. coli</i>, tỉ lệ ức chế chỉ tăng tới 142.5 µg GAE/mL rồi không còn khác biệt có ý nghĩa giữa 142.5, 285 và 570 µg GAE/mL (p &gt; 0.05). Theo chú thích Hình 5, các so sánh này dùng ANOVA hai chiều kèm kiểm định Tukey.</li>
+</ul>
+
+<h2>Độ mạnh bằng chứng</h2>
+<p data-label="Độ mạnh bằng chứng"
+ data-refs='[{"p":9,"t":"The lack-of-fit test yielded","e":"without significant lack of fit."},{"p":8,"t":"These data document the chemical complexity","e":"validated spectral-library matching."}]'>
+<b>Trung bình cho phần tối ưu chiết · Yếu cho phần hoạt tính.</b> Phần tối ưu có thiết kế Box–Behnken đầy đủ, kiểm định thiếu phù hợp cho p &gt; 0.05, ba lần lặp sinh học độc lập cho mỗi nhóm và có bước kiểm chứng thực nghiệm. Phần hoạt tính yếu hơn: toàn bộ là in vitro, chỉ hai chủng, và chính bài xác nhận LC-MS chưa định danh được monome phenolic nào nếu không có chất chuẩn thực hay đối chiếu thư viện phổ đã thẩm định — nên "tổng phenolic" ở đây là một số đo quy ước theo Folin, không phải một thành phần đã biết. <span class="rp-own">đánh giá riêng</span> cho mức xếp loại.</p>
+
+<h2>Điểm mới</h2>
+<p data-label="Điểm mới"
+ data-refs='[{"p":2,"t":"To address this gap, the present study aims","e":"preliminary exploration of their antibacterial mechanism."}]'>
+Theo chính bài, đây là lần đầu các thông số chiết siêu âm tổng phenolic của <i>T. baicalense</i> được tối ưu bằng mặt đáp ứng, và là lần đầu hoạt tính chống oxy hóa — kháng khuẩn của dịch chiết ethanol loài này được đánh giá có hệ thống, kèm một bước thăm dò cơ chế.</p>
+
+<h2>Hạn chế cần lưu ý</h2>
+<ol>
+<li data-label="Điểm nền ba dãy đơn yếu tố lệch nhau" data-nocov="ước lượng từ đồ thị: 13.0, 13.7, 15.5, 0.2 (ba giá trị tại điểm nền đọc từ ba đồ thị đơn yếu tố, sai số đọc khoảng ± 0.2 mg GAE/g); tự tính: 2.5 (hiệu của ba giá trị đó)"
+ data-refs='[{"p":4,"t":"With ultrasonic temperature at 40","e":"as the baseline conditions"},{"p":12,"t":"The verification yield was slightly lower","e":"did not include the 30 min condition."},{"p":8,"t":"reaching a maximum of 14.302 mg GAE/g at 70 min"},{"p":9,"t":"Figure 2. Effects of single-factor conditions","e":"Error bars represent SD."}]'>
+<b>Ba dãy đơn yếu tố dùng chung một điểm nền, nhưng điểm nền đó không cho cùng một giá trị.</b> Mục 2.6 (tr. 4) đặt nền là 40 độ C, 30 min, 50% ethanol và mỗi lần chỉ đổi một yếu tố — nên điểm nền có mặt trong cả ba dãy. Thế mà Mục 3.6 (tr. 12) gọi cực đại của <i>dãy ethanol</i> là 15.576 mg GAE/g và nói rõ nó đạt ở 40 độ C và 30 min, tức đúng điểm nền; còn Mục 3.3 (tr. 8) lại nói <i>dãy thời gian</i> tăng dần từ 30 lên 70 min và chỉ đạt cực đại 14.302 mg GAE/g ở 70 min. Hai câu này không thể cùng đúng. Đọc lại chính Hình 2 thì ba giá trị tại điểm nền cũng khác nhau thật: Hình 2A ở 30 min khoảng 13.0; Hình 2B ở 40 độ C khoảng 13.7; Hình 2C ở 50% khoảng 15.5 — <i>ước lượng từ đồ thị, ± 0.2 mg GAE/g, chỉ dùng để nói xu hướng</i>. Chênh tới cỡ 2.5 mg GAE/g cho một điều kiện duy nhất. Thêm nữa, chú thích Hình 2 ghi có thanh sai số nhưng chỉ Hình 2A vẽ thanh sai số, Hình 2B và Hình 2C thì không. Bài không nêu chỗ lệch này ở bất kỳ đâu. <span class="rp-own">đánh giá riêng</span></li>
+
+<li data-label="Tóm tắt và Kết quả lệch nhau ở ABTS"
+ data-refs='[{"p":1,"t":"and hydroxyl radicals were 83.41%, 94.69%, and 78.95%","e":"comparable to those of vitamin C."},{"p":12,"t":"The ABTS+ radical scavenging activity (Figure 4B)","e":"comparable to Vc (94.97–95.01%)."}]'>
+<b>Cùng một đại lượng, hai con số ở hai chỗ.</b> Tóm tắt (tr. 1) ghi tỉ lệ dọn gốc ABTS⁺ là 94.69% tại 20 µg GAE/mL, trong khi Mục 3.7 (tr. 12) ghi đỉnh của dãy là 94.70% tại 8 µg GAE/mL và chỉ nói 94.51–94.69% cho dãy 12–20 µg GAE/mL. Tóm tắt vì vậy báo cáo giá trị ở <i>mức nồng độ cao nhất đã thử</i> chứ không phải cực trị của dãy, mà không nói rõ — người chỉ đọc tóm tắt sẽ hiểu 94.69% là đỉnh. <span class="rp-own">đánh giá riêng</span></li>
+
+<li data-label="Khoảng trong phần chữ không phủ hết điểm trên hình" data-nocov="ước lượng từ đồ thị: 63, 62, 44, 30 (đọc từ đường cong, sai số đọc khoảng ± 2 điểm phần trăm)"
+ data-refs='[{"p":12,"t":"The ·OH scavenging activity (Figure 4C) ranged from","e":"indicating moderate"},{"p":13,"t":"The inhibition rate against E. coli increased","e":"(Figure 5A)."}]'>
+<b>Khoảng và xu hướng trong phần chữ không khớp từng điểm được vẽ.</b> Mục 3.7 nói hoạt tính dọn gốc hydroxyl "ranged from 73.43% to 78.95%", nhưng trên Hình 4C đường của dịch chiết tụt xuống khoảng 63% ở điểm thứ hai rồi mới tăng dần — khoảng nêu trong phần chữ không phủ hết các điểm đã vẽ (ước lượng từ đồ thị, ± 2 điểm phần trăm). Tương tự, Mục 3.8 chỉ nói "không có khác biệt có ý nghĩa" giữa ba nồng độ cao nhất với <i>E. coli</i>, nhưng Hình 5A cho thấy tỉ lệ ức chế <i>giảm dần</i> ở ba mức đó (khoảng 62% rồi 44% rồi 30%; ước lượng từ đồ thị). Câu "không khác biệt" đúng về thống kê nhưng che mất xu hướng đi xuống mà hình bày ra. <span class="rp-own">đánh giá riêng</span></li>
+
+<li data-label="Chưa tách được chống màng sinh học khỏi ức chế sinh trưởng"
+ data-refs='[{"p":13,"t":"The biofilm formation inhibitory activity was quantitatively assessed","e":"has a specific antibiofilm effect."},{"p":7,"t":"final total phenol concentrations of 16.9, 33.8,"},{"p":7,"t":"measured at 570 nm"}]'>
+<b>Hạn chế tác giả tự nêu, cộng một kết quả âm tính bị bỏ qua.</b> Chính bài viết rằng <i>"the present data cannot distinguish a specific antibiofilm effect from general growth inhibition"</i> và đề nghị làm lại ở nồng độ dưới ngưỡng ức chế. Thêm vào đó: ở <i>S. aureus</i>, hai nồng độ thấp nhất của dãy màng sinh học (16.9 và 33.8 µg GAE/mL) <b>không khác chứng</b> — chính Hình 5G đánh dấu hai cặp này là "ns" (xu hướng cao hơn nhưng không có ý nghĩa thống kê) — tức ở hai mức đó dịch chiết không làm giảm màng sinh học, và phần chữ không nhắc tới kết quả âm tính này. <span class="rp-own">đánh giá riêng</span> cho ý thứ hai.</li>
+
+<li data-label="Hai thông số được gọi là tối ưu nhưng chưa bao giờ được thay đổi"
+ data-refs='[{"p":1,"t":"The optimal extraction conditions","e":"ethanol concentration 49%."},{"p":4,"t":"at a solid-to-liquid ratio of 1:10 (g:mL), and set the ultrasonic","e":"were examined separately."}]'>
+<b>Tóm tắt gọi công suất 120 W và tỉ lệ rắn/lỏng 1:10 là "điều kiện chiết tối ưu", nhưng cả hai là điều kiện cố định.</b> Tóm tắt (tr. 1) xếp công suất siêu âm 120 W và tỉ lệ rắn/lỏng 1:10 (g:mL) vào cùng một câu "the optimal extraction conditions were determined as follows" với thời gian, nhiệt độ và ethanol. Nhưng Mục 2.6 (tr. 4) đặt hai thông số đó làm điều kiện cố định cho mọi thí nghiệm và chỉ thay đổi ba yếu tố còn lại — không dãy đơn yếu tố nào và không bậc nào của thiết kế Box-Behnken chạy ở công suất hay tỉ lệ khác. Hai giá trị này là lựa chọn ban đầu, không phải kết quả tối ưu hóa; đừng chép lại chúng như mức đã được chứng minh là tốt nhất. <span class="rp-own">đánh giá riêng</span></li>
+
+<li data-label="Những chỗ bài không nêu"
+ data-refs='[{"p":5,"t":"Then, 100 µL of total phenolic dilutions at differ-","e":"the absorbance was measured at 519 nm."},{"p":14,"t":"Statistical significance for A, B, H,","e":"ns, not significant."}]'>
+<b>Bài không nêu (đã tìm bằng ít nhất hai từ khóa trên toàn văn):</b> không có nồng độ ức chế tối thiểu hay nồng độ diệt khuẩn tối thiểu; không có thử độc tính tế bào; Mục 2.7.1 và Mục 2.7.2 không cho thời gian ủ của phản ứng DPPH và ABTS⁺; chế độ "intermittent mode" của bể siêu âm không kèm chu kỳ bật/tắt; bột dược liệu không nêu cỡ hạt hay độ ẩm; chú thích Hình 2 và Hình 4 không nêu phép kiểm thống kê nào, trong khi chỉ chú thích Hình 5 (tr. 14) nêu ANOVA hai chiều kèm Tukey và ANOVA một chiều kèm Dunnett. Mỗi chỗ này đều chặn việc lặp lại đúng quy trình hoặc chặn việc so sánh định lượng với y văn. <span class="rp-own">đánh giá riêng</span></li>
+</ol>
+
+<h2>Kết luận đọc</h2>
+<p class="rp-verdict" data-label="Phán quyết: ĐỌC LƯỚT"
+ data-refs='[{"p":15,"t":"In summary, the total phenolic extract from T. baicalense exhibited","e":"basis for their further development."}]'>
+<b>ĐỌC LƯỚT.</b> Dùng được: phần tối ưu hóa chiết — Mục 2.6, Mục 3.4, Mục 3.5, Mục 3.6, Bảng 3, Bảng 4 và Hình 3 — nếu bạn cần một quy trình chiết siêu âm tham khảo cho phenolic tổng; nhưng phải tự xử lý chỗ lệch giữa ba dãy đơn yếu tố ở Hình 2 trước khi lấy bất kỳ con số nào làm chuẩn. Chỉ đọc ở mức định tính: Mục 3.7 và Mục 3.8 — bằng chứng in vitro, hai chủng, dịch chiết thô chưa định danh thành phần, cơ chế chỉ ở mức đề xuất đúng như tác giả viết. Không dùng được để kết luận hiệu quả lâm sàng, và không dùng được để nói dịch chiết tương đương kháng sinh.</p>
+
+<h2>Bài liên quan nên đọc</h2>
+<table class="rp-tbl">
+<thead><tr><th>Hạng</th><th>Bài</th><th>Liên quan</th><th>Phổ biến</th><th>Mới</th><th>Đáng đọc</th></tr></thead>
+<tbody>
+<tr data-label="Bài liên quan hạng nhất" data-nocov="nguồn ngoài bài: 3, 10.1016, 2017.02.010 (số kỳ và DOI lấy từ bản ghi PubMed đã mở ra xem; năm, tập và số trang thì trùng với mục tài liệu tham khảo của chính bài, nên vẫn có anchor)"
+ data-refs='[{"p":16,"t":"Pandey, G.; Khatoon, S.; Pandey, M.M.; Rawat, A.K.S. Altitudinal variation of berberine","e":"169–176."},{"p":12,"t":"but superior to previously reported values for related species"}]'>
+<td>Nhất</td>
+<td><b>Pandey, Garima; Khatoon, Sayyada; Pandey, M. M.; Rawat, A. K. S.</b> (2018). <i>Altitudinal variation of berberine, total phenolics and flavonoid content in Thalictrum foliolosum and their correlation with antimicrobial and antioxidant activities.</i> J Ayurveda Integr Med 9(3): 169–176. <a href="https://doi.org/10.1016/j.jaim.2017.02.010">doi:10.1016/j.jaim.2017.02.010</a> — <b>đã trích trong bài</b> (tài liệu số 9).<br><span class="rp-why">Chính là nguồn mà bài đang đọc dựa vào khi nói kết quả DPPH của mình "superior to previously reported values for related species"; muốn kiểm câu so sánh đó thì phải mở bài này ra. Nó cũng đo tổng phenolic bằng Folin trên cùng chi <i>Thalictrum</i> nhưng quy hoạt tính về berberine — đặt thẳng câu hỏi mà bài đang đọc bỏ ngỏ: hoạt tính đến từ phenolic hay từ alkaloid.</span></td>
+<td>★★★</td>
+<td>★★</td>
+<td>★★</td>
+<td>★★★</td></tr>
+
+<tr data-label="Bài liên quan hạng nhì" data-nocov="nguồn ngoài bài: 2026, 128, 107804, 10.1016, 2026.107804, 41795412, 43, 460, 21, 41 (năm, tập, số bài, DOI, PMID và bộ điều kiện tối ưu lấy từ bản ghi PubMed đã mở ra xem; bài đang đọc không trích bài này nên không thể có anchor)"
+ data-refs='[{"p":9,"t":"Multiple regression analysis using Design-Expert 13 software","e":"second-order polynomial equation:"}]'>
+<td>Nhì</td>
+<td><b>Zhang, Tingting; Yang, Liguo; Xie, Fan; Xing, Mingxia; Zhang, Hui; Song, Xin; Ai, Lianzhong</b> (2026). <i>Docynia delavayi (Franch.) Schneid polyphenols: Optimization of ultrasound-assisted extraction and bioactivity study.</i> Ultrason Sonochem 128: 107804. <a href="https://doi.org/10.1016/j.ultsonch.2026.107804">doi:10.1016/j.ultsonch.2026.107804</a> · PMID 41795412 — không được trích trong bài.<br><span class="rp-why">Cùng đúng bài toán: dãy đơn yếu tố rồi thiết kế bề mặt đáp ứng cho polyphenol tổng của một cây thuốc, rồi đánh giá chống oxy hóa và kháng khuẩn trên chính <i>E. coli</i> và <i>S. aureus</i>. Khác ở chỗ đáng học: họ <i>có</i> khảo sát công suất siêu âm và tỉ lệ lỏng/rắn (tối ưu 43% ethanol, 460 W, 21 mL/g, 41 min), tức đúng hai thông số mà bài đang đọc gọi là "tối ưu" nhưng cố định suốt. Đọc để thấy một thiết kế đủ bốn yếu tố trông thế nào trước khi chép bộ thông số của bài này.</span></td>
+<td>★★★</td>
+<td>★</td>
+<td>★★★</td>
+<td>★★★</td></tr>
+
+<tr data-label="Bài liên quan hạng ba" data-nocov="nguồn ngoài bài: 2026, 23, 8, 71510, 10.1002, 42533630, 5, 10 (năm, tập, số kỳ, số bài, DOI, PMID và hai giá trị MIC/MBC lấy từ bản ghi PubMed đã mở ra xem; bài đang đọc không trích bài này nên không thể có anchor)"
+ data-refs='[{"p":13,"t":"The inhibition rate against E. coli increased","e":"(Figure 5A)."}]'>
+<td>Ba</td>
+<td><b>Şirin, Muhammed Hasan; Kaya, Muhammet Mükerrem; Demirağ, Melike Sultan; Keyvan, Erhan; Bayezit, Murat; Tutun, Hidayet</b> (2026). <i>Optimization of Ultrasound-Assisted Extraction of Thymbra Spicata L. Using Response Surface Methodology: Polyphenol Profile and Antibacterial Activity.</i> Chem Biodivers 23(8): e71510. <a href="https://doi.org/10.1002/cbdv.71510">doi:10.1002/cbdv.71510</a> · PMID 42533630 — không được trích trong bài.<br><span class="rp-why">Cùng khung làm việc (tối ưu hóa chiết siêu âm bằng bề mặt đáp ứng cho phenolic tổng của một cây thuốc, rồi thử kháng khuẩn), nhưng bù đúng hai chỗ trống lớn nhất ở đây: họ báo nồng độ ức chế tối thiểu và nồng độ diệt khuẩn tối thiểu bằng số (5 và 10 mg/mL) thay vì chỉ báo tỉ lệ ức chế ở vài nồng độ, và họ định danh thành phần phenolic bằng khối phổ. Đọc để biết một kết quả kháng khuẩn cần gì mới so sánh được với y văn.</span></td>
+<td>★★★</td>
+<td>★</td>
+<td>★★★</td>
+<td>★★★</td></tr>
+</tbody></table>
+<p class="rp-note">Ba bản ghi trên đều đã được mở ra xem trực tiếp; nhan đề và toàn bộ tên tác giả chép lại từ chính bản ghi đó. Nguồn thư mục: PubMed. Hai bài hạng nhì và hạng ba là bản 2026, chọn lại ở bản 2.1 để thay hai bài 2018–2019 của bản trước (một trong hai là bài về rượu vang trắng, lệch chủ đề).</p>
+
+<h2>Đào sâu tiếp?</h2>
+<p>Trả lời bằng số, chọn nhiều cũng được:</p>
+<ol class="rp-next">
+<li>Đào sâu <b>Phương pháp</b>: sơ đồ quy trình từng bước với đủ thông số để lặp lại, kèm danh sách chỗ còn chặn việc lặp lại.</li>
+<li>Đào sâu <b>Kết quả</b>: mỗi phát hiện một bảng số, đối chiếu chữ ↔ bảng ↔ hình ↔ tóm tắt, soi kỹ chỗ lệch ở Hình 2.</li>
+<li>Đào sâu <b>Bàn luận</b>: bản đồ khẳng định, chấm mức một đến năm cho từng khẳng định và chỉ ra chỗ nói quá so với thiết kế.</li>
+<li>Đào sâu <b>Hạn chế</b>: bảng hạn chế → kết luận bị chặn → thí nghiệm sẽ gỡ được, xếp theo thứ tự nên làm.</li>
+</ol>
+
+<h2 class="rp-small-h">Khai báo phạm vi &amp; những gì chưa kiểm được</h2>
+<p class="rp-small" data-label="Khai báo phạm vi"
+ data-refs='[{"p":8,"t":"3.1. Chemical Fingerprint of the Extract by LC-MS","e":"to assess the overall phenolic level of the extract."},{"p":15,"t":"Supplementary Materials: The following supporting information","e":"the major PDA peak at 2.87 min."}]'>
+<b>Chưa soi kỹ trong bản đọc nhanh này:</b> Mục 2.4 và Mục 3.1 (LC-MS — chỉ đọc kết luận); Mục 2.8.3 và phần SEM của Mục 3.8 (chỉ đọc mô tả); Mục 2.8.5 và phần ATP của Mục 3.8 (chỉ đọc phần chữ); Hình 3 (chỉ xem tổng thể, chưa đọc từng đường đồng mức). Các mục còn lại đều đã được đọc.
+<b>Chưa kiểm được:</b> toàn bộ phần Phụ lục (các hình và bảng bổ sung về LC-MS) nằm ngoài file PDF này nên không mở ra xem được; ảnh SEM ở Hình 5E không có số và không nêu số trường quan sát nên chỉ đối chiếu được ở mức mô tả; không có dữ liệu thô kèm bài nên giá trị từng lần lặp, độ lệch chuẩn từng điểm của Hình 2 và ba lần kiểm chứng đều không dò lại được; tên thiết bị, hãng và bộ kit chỉ được đối chiếu trong chính text đã trích, không tra cứu ra ngoài.</p>
+
+<p class="rp-disc">Chỉ mang tính thông tin, không phải tư vấn y khoa hay kê đơn.</p>
+
+      <p class="dr-credit"><b>Dual Scientific Read</b> — công cụ đọc bài báo khoa học của <b>Lin Xiao Nhật</b></p>
+    </main>
+    <aside class="dr-pane" id="dr-right" aria-label="Bài báo">
+      <div class="dr-bar">
+        <div class="dr-where" id="dr-where"></div>
+        <button class="dr-lock" id="dr-lockBtn" type="button" aria-pressed="false">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path id="dr-shackle" d="M5 7V5a3 3 0 0 1 6 0"/></svg>
+          <span id="dr-lockTxt"></span>
+        </button>
+      </div>
+      <div class="dr-hint" id="dr-hint"></div>
+      <div class="dr-pages" id="dr-pages"></div>
+    </aside>
+  </div>
+</div>
+<div class="dr-ctx" id="dr-ctx" role="menu" hidden></div>
+<div class="dr-toast" id="dr-toast" role="status" hidden></div>
+
+<script>
+/* ===== SLOT 1/2: toàn văn bài báo, MỘT phần tử mảng = MỘT trang PDF, theo đúng thứ tự.
+   ĐIỀN Ô NÀY TRƯỚC TIÊN, trước khi viết một chữ nào của báo cáo.
+   PAPER_PAGES[0] là trang 1. Dán text đã trích (pdftotext/trình đọc PDF) vào đây.
+   Nguyên văn, đủ, theo đúng thứ tự đọc: KHÔNG gộp, KHÔNG cắt ngắn, KHÔNG đảo, KHÔNG tóm tắt,
+   và KHÔNG BAO GIỜ dựng lại text bài báo từ những gì bạn đã rút ra.
+   Dán xong kiểm lại: text trang N có kết thúc đúng chỗ trang N của bản gốc kết thúc không?
+   Nhớ escape 4 thứ: \ -> \\ , ` -> \` , ${ -> \${ , và thẻ đóng script <\/script (thêm dấu \)
+   (dùng chuỗi template nên xuống dòng, dấu tiếng Việt, <, >, & đều giữ nguyên được) ===== */
+window.PAPER_PAGES = [
+`Article
+
+Optimization of Extraction Process and Antioxidant and
+Antibacterial Activities of Total Phenolics from
+Thalictrum baicalense Turcz
+Lili Wu, Boyuan Liu                 , Jiawen Yao and Sha Li *
+
+
+                                         School of Bioengineering, Zunyi Medical University, Zhuhai 519041, China; 13016300649@163.com (L.W.);
+                                         15175917615@163.com (B.L.); 18286081096@163.com (J.Y.)
+                                         * Correspondence: lisha_jnu@163.com
+
+
+                                         Abstract
+                                         Thalictrum baicalense Turcz (T. baicalense) is a traditional medicinal plant. In this study,
+                                         response surface methodology was used to optimize the ultrasound-assisted solvent extrac-
+                                         tion of total phenolics from T. baicalense, and its antioxidant activity, antibacterial activity,
+                                         and potential antibacterial mechanism were evaluated. The optimal extraction conditions
+                                         were determined as follows: ultrasonic power 120 W, solid-to-liquid ratio 1:10 (g:mL),
+                                         extraction time 72 min, temperature 32 ◦ C, and ethanol concentration 49%. Under these
+                                         conditions, the total phenolic extraction yield reached 15.116 mg gallic acid equivalents
+                                         per gram of plant powder (mg GAE/g). Antioxidant assays showed that the scavenging
+                                         rates against 2,2-diphenyl-1-picrylhydrazyl (DPPH), 2,2′ -azino-bis (3-ethylbenzothiazoline-
+                                         6-sulfonic acid) (ABTS+ ), and hydroxyl radicals were 83.41%, 94.69%, and 78.95% at the
+                                         total phenolic concentrations of 33.33, 20, and 3.85 µg GAE/mL, respectively, and were
+                                         comparable to those of vitamin C. Antibacterial evaluation revealed that the total phenolic
+                                         extract exhibited significant inhibitory activity against the Gram-positive bacterium Staphy-
+                                         lococcus aureus, with an inhibition rate of 90.34% at a concentration of 570 µg GAE/mL,
+                                         whereas weaker activity was observed against the Gram-negative bacterium Escherichia coli.
+                                         Furthermore, crystal violet staining assay and scanning electron microscopy observation
+                                         suggested that the extract reduced biofilm biomass and caused morphological alterations.
+                                         In addition, treatment with the extract significantly decreased intracellular ATP levels
+                                         in both strains, suggesting a possible effect on bacterial energy metabolism. However,
+                                         these findings do not establish a specific antibiofilm mechanism or comparable efficacy
+                                         to carbenicillin. Collectively, these findings provide a preliminary scientific basis for the
+                                         potential application of natural bioactive components from T. baicalense in the fields of
+Academic Editors: Maria King,            antioxidant and antibacterial agents.
+Guillermo Giambartolomei,
+Yufeng Wang, Nicola Mondanelli,           Keywords: T. baicalense; response surface methodology; total phenolics; antioxidant activity;
+Olga Zajac-Spychała
+         ˛          and
+                                          antibacterial activity
+Deborah Anderson
+
+Received: 7 September 2026
+Revised: 7 October 2026
+Accepted: 9 October 2026
+                                          1. Introduction
+Published: 16 October 2026
+Copyright: © 2026 by the authors.
+                                              Thalictrum baicalense Turcz (T. baicalense) is a species of the genus Thalictrum in the
+Licensee MDPI, Basel, Switzerland.       family Ranunculaceae. This genus comprises approximately 200 species worldwide [1],
+This article is an open access article   of which 99 species and 22 varieties have been found in China, with 43 species used as
+distributed under the terms and          medicinal plants in Chinese folk medicine [2,3]. The genus is widely distributed across
+conditions of the Creative Commons
+                                         Asia, Africa, Europe, South America, and North America [3]. In China, it is mainly found
+Attribution (CC BY) license.
+
+
+
+
+Pathogens 2026, 15, 1088                                                                                https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                             2 of 17
+
+
+
+                           in Gansu, Sichuan, Yunnan, Tibet, Jilin, Henan, Qinghai, Ningxia, and Shaanxi [4]. Notably,
+                           the regions of Sichuan, Yunnan, Henan, and Gansu in China exhibit remarkable regional
+                           species diversity within this genus. Plants of this genus possess various pharmacological
+                           activities, including antibacterial, antioxidant, antiviral, and antitumor effects, and are
+                           commonly used in folk medicine for the treatment of hypertension and enteritis, as well as
+                           being employed as diuretics and stomachics [5–8]. Previous studies have demonstrated that
+                           other species of the same genus, such as Thalictrum foliolosum and Thalictrum foetidum, pos-
+                           sess considerable antioxidant and antibacterial activities, which are closely related to their
+                           contents of total phenolics, flavonoids, alkaloids, and other bioactive constituents [9–11].
+                           However, current research on T. baicalense has mainly focused on its alkaloids, fungal asso-
+                           ciations, and chloroplast genome [12,13], while the extraction methods for its total phenolic
+                           content and their antioxidant and antibacterial properties remain largely unexplored.
+                                 Plant-derived phenolic compounds, including flavonoids, flavonols, isoflavones, fla-
+                           vanones, chalcones, and flavan-3-ols, exhibit broad-spectrum antibacterial potential [14,15],
+                           and the escalating crisis of antibiotic resistance has made the discovery of novel antimicro-
+                           bial agents from natural products a research priority [16–18]. T. baicalense, as a medicinal
+                           plant that has not yet been systematically studied, may harbor phenolic constituents of
+                           considerable developmental value. Therefore, screening for efficient and safe antibacterial
+                           active ingredients from this plant could not only provide new strategies for tackling antibi-
+                           otic resistance but also lay the groundwork for the development of natural antibacterial
+                           alternatives. To achieve this goal, it is first necessary to establish an efficient extraction
+                           method for phenolics. Conventional extraction techniques, such as maceration, reflux
+                           extraction, Soxhlet extraction, and decoction [19,20] are time-consuming, require large
+                           volumes of solvents, and the prolonged heating involved tends to degrade thermosensitive
+                           components [21,22]. In contrast, ultrasound-assisted solvent extraction (UASE) employs
+                           cavitation effects to disrupt plant cell walls, thereby effectively shortening extraction time
+                           and enhancing extraction yield [23,24]. Meanwhile, response surface methodology (RSM),
+                           as a modern experimental design approach, enables the optimization of extraction parame-
+                           ters through the construction of mathematical models, significantly improving extraction
+                           efficiency while reducing experimental costs and time consumption [25].
+                                 Although RSM has been widely applied to optimize the extraction of phenolics from
+                           various plant materials, no study to date has reported its use for optimizing UASE con-
+                           ditions for the extraction of total phenolics from T. baicalense. Moreover, the antioxidant
+                           and antibacterial potential of the total phenolic constituents from this plant has not yet
+                           been systematically evaluated. To address this gap, the present study aims to employ
+                           RSM to optimize the UASE parameters, specifically ultrasonication time, ultrasonication
+                           temperature, and ethanol concentration, so as to enhance the extraction efficiency of total
+                           phenolics from T. baicalense. Additionally, this study represents the first systematic assess-
+                           ment of the antioxidant and antibacterial activities of the ethanolic extracts, along with
+                           a preliminary exploration of their antibacterial mechanism. The findings are expected to
+                           provide a theoretical foundation for the functional development and utilization of this
+                           medicinal plant.
+
+                           2. Materials and Methods
+                           2.1. Materials and Reagents
+                               Whole herbs of T. baicalense were collected from Chengdu City, Sichuan Province,
+                           China. The voucher specimen (2022-dp-5) was identified by Zhang Jun from Kunming
+                           GenPHYTech Co., Ltd. (Kunming, China) and was deposited at Zunyi Medical University,
+                           China. Gallic acid (purity ≥ 98%, HPLC grade), anhydrous sodium carbonate, Folin-
+                           Ciocalteu reagent, vitamin C, ferrous sulfate, potassium persulfate, salicylic acid, 2,2-
+
+
+
+                                                                                  https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                               3 of 17
+
+
+
+                           diphenyl-1-picrylhydrazyl (DPPH), and 2,2′ -azino-bis (3-ethylbenzothiazoline-6-sulfonic
+                           acid) diammonium salt (ABTS+ ) were all obtained from Yuanye Biotechnology Co., Ltd.
+                           (Shanghai, China). Yeast extract powder, bacteriological peptone, and sodium chloride were
+                           all supplied by Huankai Microbiological Technology Co., Ltd. (Guangzhou, China). The
+                           ATP assay kit was obtained from Beyotime Biotechnology (Shanghai, China). Lysozyme
+                           was purchased from Sangon Biotech Co., Ltd. (Shanghai, China).
+
+                           2.2. Bacterial Strains
+                                The bacterial strains used in this study, Escherichia coli (E. coli) BW25113 and Staphylo-
+                           coccus aureus (S. aureus) ATCC 29213, were preserved in Luria-Bertani (LB) broth (containing
+                           1% tryptone, 1% NaCl, and 0.5% yeast extract) supplemented with 17% (v/v) glycerol and
+                           stored at −80 ◦ C until use.
+
+                           2.3. UASE of Total Phenolic Extract from T. baicalense
+                                Total phenolic compounds were extracted using the UASE method. Briefly, plant
+                           powder was dispersed in ethanol solution at a preset solid-to-liquid ratio and subjected to
+                           ultrasonic extraction in an ultrasonic cleaner (Model SB-5200DTD, Ningbo Scientz Biotech-
+                           nology Co., Ltd., Ningbo, China) at a fixed frequency of 40 kHz. The device was operated
+                           in intermittent mode with an actual working power of 120 W. The extraction temperature,
+                           ethanol concentration, and extraction time were varied according to the experimental
+                           designs described below. After extraction, the mixture was centrifuged (5000 rpm, 10 min),
+                           the supernatant was collected, and it was concentrated using a rotary evaporator to remove
+                           the ethanol. The resulting extract, obtained under the optimized conditions determined
+                           by RSM, was reconstituted in ultrapure water to a final volume of 6.05 mL to prepare a
+                           high-concentration stock solution rich in total phenolics (10 mg GAE/mL), which was
+                           stored at 4 ◦ C for further use.
+
+                           2.4. LC-MS Analysis
+                                The total phenolic extract was analyzed using a Waters ACQUITY UPLC I-Class system
+                           coupled to a Waters XEVO-TQSmicro triple quadrupole mass spectrometer equipped with
+                           an electrospray ionization (ESI) source. Separation was performed on a Waters ACQUITY
+                           UPLC BEH C18 column (2.1 mm × 100 mm, 1.7 µm) maintained at 40 ◦ C. The mobile phase
+                           consisted of 0.1% formic acid in water (A) and 0.1% formic acid in acetonitrile (B) at a flow
+                           rate of 0.4 mL/min. The gradient elution program was as follows: 0–15 min, 95–70% A;
+                           15–19.5 min, 70–50% A; 19.5–20.5 min, 50–5% A; 20.5–21.5 min, 5% A; 21.5–22 min, 5–95%
+                           A; 22–25 min, 95% A. The injection volume was 1 µL. The mass spectrometer was operated
+                           in both positive and negative ESI modes. The capillary voltage was set at 3.0 kV, the source
+                           temperature at 150 ◦ C, and the desolvation temperature at 500 ◦ C. Full-scan and MS/MS
+                           spectra were acquired over a mass range of m/z 50–1000. The PDA detector was set at
+                           254 nm.
+
+                           2.5. Determination of the Total Phenolic Concentration
+                                The total phenolic concentration of the extract was determined using the Folin-
+                           Ciocalteu method [26,27]. Aliquots of the gallic acid standard solution (0.1 mg/mL),
+                           ranging from 0.1 to 0.6 mL in 0.1 mL increments, were transferred to centrifuge tubes and
+                           made up to 5 mL with ultrapure water. Then, 1 mL of Folin-Ciocalteu reagent was added
+                           to each tube, and the mixture was vortexed and allowed to react for 4 min. Subsequently,
+                           2 mL of sodium carbonate solution (75 mg/mL) was added, and the mixture was incubated
+                           at 50 ◦ C in the dark for 5 min. After cooling to room temperature, the absorbance was
+                           measured at 765 nm, and a standard curve was constructed. The high-concentration stock
+                           solution was appropriately diluted with ultrapure water to fall within the range of the
+
+
+                                                                                    https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                    4 of 17
+
+
+
+                           standard curve and measured using the same procedure. The total phenolic concentration
+                           of the diluted sample was calculated using gallic acid equivalents (GAE) based on the
+                           regression equation of the standard curve, and the total phenolic concentration of the stock
+                           solution (ρ, mg GAE/mL) was obtained by multiplying by the dilution factor. The total
+                           phenolic extraction yield was calculated as:
+
+                                                              X (mg GAE/g) = (ρ × V/m)                                         (1)
+
+                           where X represents the total phenolic extraction yield (mg GAE/g); ρ is the concentration
+                           of the high-concentration stock solution of extract (mg GAE/mL); V is the volume of the
+                           high-concentration stock solution of extract (mL); m is the mass of the plant powder (g).
+                           These values represent GAE-based total phenolic concentrations in the crude extract and
+                           should not be interpreted as the dry mass of the crude extract or as the content of individual
+                           phenolic compounds. The concentrations used in the antioxidant and antibacterial assays
+                           were prepared by diluting this stock solution as described in the corresponding assay
+                           sections and are expressed as µg GAE/mL.
+
+                           2.6. RSM Experimental Design
+                                We accurately weighed 4.0 g of T. baicalense powder, added an ethanol solution of the
+                           corresponding concentration at a solid-to-liquid ratio of 1:10 (g:mL), and set the ultrasonic
+                           power to 120 W. With ultrasonic temperature at 40 ◦ C, ultrasonic time at 30 min, and ethanol
+                           concentration at 50% as the baseline conditions, a single-factor experimental design was
+                           used. Two factors were fixed at the baseline levels, and the effects of ultrasonic temperature
+                           (30, 35, 40, 45, and 50 ◦ C), ultrasonic time (30, 50, 70, 90, and 110 min), and ethanol
+                           concentration (30%, 40%, 50%, 60%, and 70%) on the total phenolic extraction yield were
+                           examined separately. After extraction, the supernatant was collected by centrifugation, and
+                           the total phenolic extraction yield was determined and calculated.
+                                Based on the results of single-factor experiments, three independent variables-
+                           extraction temperature (30–40 ◦ C, A), extraction time (50–90 min, B), and ethanol con-
+                           centration (40–60%, C)-were selected. A three-factor, three-level Box-Behnken design (BBD)
+                           was employed to optimize the extraction process, with the total phenolic extraction yield
+                           as the response variable (Tables 1 and 2). Design-Expert software (version 13.0) was used
+                           for regression analysis of the experimental data. A second-order quadratic polynomial
+                           regression model was established to correlate the total phenolic extraction yield with the
+                           extraction parameters.
+
+                           Table 1. Range of variables at different levels for response surface optimization.
+
+                                                                                                  Coded Levels
+                                Independent Variable                 Symbol
+                                                                                          −1              0             1
+                             Extraction temperature (◦ C)                A                30             35            40
+                                Extraction time (min)                    B                50             70            90
+                              Ethanol concentration (%)                  C                40             50            60
+
+
+                           Table 2. Response surface experimental design.
+
+                                                                                       Levels
+                                   Trial no.
+                                                                A                         B                       C
+                                       1                       −1                        −1                       0
+                                       2                       1                         −1                       0
+                                       3                       −1                        1                        0
+
+
+
+                                                                                       https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                            5 of 17
+
+
+
+                           Table 2. Cont.
+
+                                                                                Levels
+                                   Trial no.
+                                                            A                      B                        C
+                                       4                   1                      1                        0
+                                       5                   −1                     0                        −1
+                                       6                   1                      0                        −1
+                                       7                   −1                     0                        1
+                                       8                   1                      0                        1
+                                       9                   0                      −1                       −1
+                                      10                   0                      1                        −1
+                                      11                   0                      −1                       1
+                                      12                   0                      1                        1
+                                      13                   0                      0                        0
+                                      14                   0                      0                        0
+                                      15                   0                      0                        0
+                                      16                   0                      0                        0
+                                      17                   0                      0                        0
+
+                           2.7. Antioxidant Assays
+                           2.7.1. DPPH Radical Scavenging Activity
+                                The DPPH radical scavenging activity was determined according to a previously
+                           described method with slight modifications [28]. Briefly, DPPH was dissolved in ethanol
+                           to prepare a 0.2 mmol/L working solution. The above high-concentration total phe-
+                           nolic stock solution was diluted with ethanol to 100 µg GAE/mL (final concentration
+                           33.33 µg GAE/mL) and set aside for use. Then, 100 µL of total phenolic dilutions at differ-
+                           ent concentrations were mixed with 200 µL of the DPPH working solution. After incubation
+                           at room temperature in the dark, the absorbance was measured at 519 nm. Vitamin C was
+                           used as a positive control. The scavenging rate was calculated using the following formula:
+
+                                               DPPH scavenging rate (%) = (A0 − A1 )/A0 × 100%                         (2)
+
+                           where A0 is the absorbance of the blank control and A1 is the absorbance of the sam-
+                           ple group.
+
+                           2.7.2. ABTS+ Radical Scavenging Activity
+                                The ABTS+ radical scavenging activity was assessed following a reported method [29].
+                           Equal volumes of 7 mmol/L ABTS solution and 2.56 mmol/L potassium persulfate (K2 S2 O8 )
+                           solution were mixed and incubated in the dark at room temperature for 12 h. The result-
+                           ing stock solution was then diluted with phosphate-buffered saline (PBS, pH 7.4) to an
+                           absorbance of 0.70 ± 0.02 at 734 nm. The above high-concentration total phenolic stock
+                           solution was diluted with ethanol to 100 µg GAE/mL (final concentration 20 µg GAE/mL)
+                           and set aside for use. Subsequently, 100 µL of total phenolic dilutions at different concen-
+                           trations were mixed with 400 µL of the ABTS working solution, and the absorbance was
+                           recorded at 734 nm. Vitamin C served as the positive control. The ABTS+ scavenging rate
+                           was calculated as:
+
+                                               ABTS+ scavenging rate (%) = (A0 − A1 )/A0 × 100%                        (3)
+
+                           where A0 is the absorbance of the blank control and A1 is the absorbance of the sam-
+                           ple group.
+
+
+
+
+                                                                                 https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                    6 of 17
+
+
+
+                                 2.7.3. Hydroxyl Radical (·OH) Scavenging Activity
+                                       The ·OH scavenging activity was determined using a salicylic acid system [30].
+                                 Ethanolic solutions of salicylic acid (9 mmol/L) and aqueous solutions of ferrous sul-
+                                 fate (9 mmol/L) were prepared. The above high-concentration total phenolic stock solution
+                                 was diluted with ethanol to 100 µg GAE/mL (final concentration 3.85 µg GAE/mL) and
+                                 set aside for use. Then, 20 µL of total phenolic dilutions at different concentrations were
+                                 sequentially mixed with 100 µL of ferrous sulfate solution (9 mmol/L) and 100 µL of
+                                 H2 O2 solution (9 mmol/L). After standing at room temperature for 10 min, 300 µL of
+                                 salicylic acid-ethanol solution (9 mmol/L) was added. The mixture was then incubated in
+                                 a water bath at 37 ◦ C for 30 min, and the absorbance was measured at 510 nm. Vitamin
+                                 C was used as the positive control. The ·OH scavenging rate was calculated using the
+                                 following formula:
+                                                                   [︂  (︂                 )︂      ]︂
+                                            OH scavenging rate(%) = 1 − Asample − Acontrol /Ablank × 100%                      (4)
+
+                                 where Asample is the absorbance of the sample group, Acontrol is the absorbance of the
+                                 ethanol control group, and Ablank is the absorbance of the blank control without sample.
+
+                                 2.8. Antibacterial Activity Assays
+                                 2.8.1. Growth Inhibition Assay
+                                      The antibacterial activity of the total phenolic extracts against E. coli and S. aureus was
+                                 evaluated using a growth-inhibition assay. Overnight bacterial cultures were adjusted to
+                                 1 × 107 CFU/mL with LB medium. The high-concentration total phenolic stock solution
+                                 was diluted with LB medium and filtered through a 0.22 µm membrane for sterilization.
+                                 Then, 7 µL of bacterial suspension and 133 µL of the total phenolic solution were added to
+                                 each well of a 96-well plate, giving a final inoculum of 5 × 105 CFU/mL and total phenolic
+                                 concentrations of 17.81, 35.63, 71.25, 142.5, 285, and 570 µg GAE/mL in a total volume of
+                                 140 µL. Untreated growth control wells contained bacterial suspension and LB medium,
+                                 with the same total volume but without extract. Sterility blank wells contained only
+                                 LB medium. Extract-only background wells contained LB medium and extract, without
+                                 bacteria, to account for the color and turbidity of the extract. Carbenicillin (Car) was used as
+                                 a positive control at concentrations numerically matching the total phenolic concentrations
+                                 of the treatment groups (17.81–570 µg/mL). After incubation at 37 ◦ C for 24 h, the optical
+                                 density at 600 nm (OD600 ) of each well was measured. The bacterial inhibition rate was
+                                 calculated as follows:
+
+              Inhibition rate (%) = [1 − (ODsample − ODbackground )/(ODgrowth control − ODsterility blank )] × 100%            (5)
+
+                                 2.8.2. Growth Kinetics Assay
+                                      To further investigate the dynamic effects of the total phenolic extract on bacterial
+                                 growth, samples were prepared as described in Section 2.8.1 and incubated at 37 ◦ C with
+                                 shaking. The OD600 was measured every hour over a continuous 12 h period. Growth
+                                 curves for E. coli and S. aureus were plotted with time (h) on the x-axis and OD600 on the
+                                 y-axis. Untreated growth control, sterility blank, extracts-background wells, and positive
+                                 control were included as described above.
+
+                                 2.8.3. Scanning Electron Microscopy (SEM) Observation
+                                     Overnight cultures of E. coli and S. aureus were adjusted to 1 × 106 CFU/mL and
+                                 mixed with an equal volume of the total phenolic solution at 600 µg GAE/mL (in LB
+                                 medium), resulting in a final total phenolic concentration of 300 µg GAE/mL. The mixtures
+
+
+
+                                                                                         https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                             7 of 17
+
+
+
+                           were incubated at 37 ◦ C with shaking at 220 r/min for 6 h. Cultures treated with an equal
+                           volume of LB medium instead of the extract served as the control. After incubation, the
+                           bacterial cells were harvested by centrifugation (6000 r/min, 1 min), washed three times
+                           with sterile PBS, and fixed with 2.5% glutaraldehyde at 4 ◦ C overnight. The fixed bacterial
+                           cells were washed three times with PBS and then dehydrated through a graded ethanol
+                           series (30%, 50%, 70%, 80%, 90%, and 100%), with the 100% ethanol step repeated twice.
+                           After drying, the samples were sputter-coated with gold and observed under a scanning
+                           electron microscope.
+
+                           2.8.4. Crystal Violet Staining for Biofilm Quantification
+                                Biofilm formation was assessed using a microtiter plate assay. Overnight bacterial
+                           cultures were adjusted to OD600 = 0.5. Aliquots (180 µL/well) of the diluted total phenol
+                           solutions (in LB medium) were added to a 96-well plate, followed by 20 µL of bacterial
+                           suspension (final volume, 200 µL), giving final total phenol concentrations of 16.9, 33.8,
+                           67.5, 135, 270, and 540 µg GAE/mL. Negative control wells received an equal volume of
+                           LB medium instead. The plate was incubated statically at 37 ◦ C for 48 h. The supernatant
+                           was carefully discarded, and the wells were gently washed three times with sterile PBS and
+                           air-dried at 37 ◦ C for 6 h. Next, 150 µL of 0.1% crystal violet solution was added to each
+                           well and stained for 30 min. After rinsing with deionized water, 150 µL of 95% ethanol
+                           was added to dissolve the bound dye, followed by shaking for 30 min. Absorbance was
+                           measured at 570 nm. Based on the average OD value of the negative control (ODc), biofilm
+                           formation was classified into four categories: non-adherent (OD ≤ ODc), weakly adherent
+                           (ODc < OD ≤ 2 × ODc), moderately adherent (2 × ODc < OD ≤ 4 × ODc), and strongly
+                           adherent (OD > 4 × ODc) [31].
+
+                           2.8.5. Determination of Bacterial Intracellular ATP Content
+                                Overnight cultures of E. coli and S. aureus (1 × 106 CFU/mL) were mixed with an
+                           equal volume of 600 µg GAE/mL total phenolic solution, giving a final concentration of
+                           300 µg GAE/mL. The group without the total phenolic solution served as the PBS control.
+                           And then, the mixtures were incubated at 37 ◦ C with shaking at 220 r/min for 1 h and 3 h.
+                           After incubation, bacterial cells were harvested by centrifugation at 4 ◦ C and 8000 r/min
+                           for 5 min, and the pellets were washed three times with sterile ice-cold PBS. The pellets
+                           were then resuspended in 50 µL PBS, and 100 µL of lysozyme (50 mg/mL) was added,
+                           followed by incubation at 37 ◦ C for 30 min. Subsequently, 400 µL of ATP lysis buffer was
+                           added, and the mixture was incubated for 5 min. After centrifugation at 4 ◦ C and 12,000× g
+                           for 20 min, the supernatant was collected, and intracellular ATP content was measured
+                           using an ATP assay kit according to the manufacturer’s instructions. The intracellular ATP
+                           content of bacteria treated with the total phenolic extract was determined to evaluate the
+                           effect of the extract on bacterial ATP levels.
+
+                           2.9. Statistical Analysis
+                                All experimental results were expressed as the mean ± standard deviation (SD).
+                           Three independent biological replicates were performed for each experimental group.
+                           The Box–Behnken experimental design and subsequent regression analysis were carried
+                           out using Design Expert software (version 13.0). All statistical analyses were performed
+                           using GraphPad Prism (version 9.0). Differences were considered statistically significant at
+                           p < 0.05.
+
+
+
+
+                                                                                  https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                             8 of 17
+
+
+
+                           3. Results and Discussion
+                           3.1. Chemical Fingerprint of the Extract by LC-MS
+                                To characterize the chemical composition of the extract, LC-MS analysis was per-
+                           formed. As shown in Supplementary Figure S1, the total ion chromatogram (TIC) and
+                           PDA chromatogram (254 nm) revealed multiple peaks, indicating that the extract is a
+                           complex mixture. The major PDA peaks were observed at retention times of 0.44, 2.87,
+                           3.25, and 3.98 min, with relative peak areas of 45.61%, 18.53%, 27.98%, and 1.93%, respec-
+                           tively (Supplementary Table S1). The peak at 0.44 min may correspond to unretained or
+                           solvent-related compounds. The MS/MS spectra of representative peaks are shown in
+                           Supplementary Figures S2 and S3. In positive ion mode, the peak at 3.322 min exhibited a
+                           prominent fragment ion at m/z 335.96, corresponding to the major PDA peak at 3.25 min.
+                           In negative ion mode, the peak at 2.901 min showed a characteristic fragment ion at m/z
+                           381.87, corresponding to the PDA peak at 2.87 min. These data document the chemical
+                           complexity of the extract but do not permit definitive identification of individual phenolic
+                           compounds without authentic standards or validated spectral-library matching. Given
+                           the complex chemical makeup and that the specific phenolic monomers have not been
+                           confirmed, we then measured the total phenol concentration to assess the overall phenolic
+                           level of the extract.
+
+                           3.2. Total Phenolic Concentration Determination
+                                A standard curve was constructed using gallic acid as the reference standard at 765 nm
+                           (Figure 1), and the regression equation was obtained as y = 0.03675x + 0.007307 with
+                           R2 = 0.9997, indicating a strong linear relationship between gallic acid concentration and
+                           absorbance. The standard curve was therefore used to quantify total phenolic concentration
+                           from T. baicalense.
+
+
+
+
+                           Figure 1. Gallic acid standard curve.
+
+                           3.3. Single-Factor Experiments
+                                The effects of extraction time, temperature, and ethanol concentration on the total
+                           phenolic extraction yield are presented in Figure 2A–C. As shown in Figure 2A, the total
+                           phenolic extraction yield increased when extraction time was extended from 30 to 70 min,
+                           reaching a maximum of 14.302 mg GAE/g at 70 min. The decline at longer extraction times
+                           may reflect degradation or oxidation during prolonged ultrasonication [32]. Therefore,
+                           extraction times of 50, 70, and 90 min were selected for subsequent optimization. Extraction
+                           temperature significantly influenced total phenolic extraction yield (Figure 2B), with the
+                           maximum yield observed at 35 ◦ C. Moderate temperature elevation likely enhanced the
+                           contact frequency between solvent and phenolic molecules, thereby promoting phenolic
+                           dissolution [32,33]. However, excessive temperature might intensify solvent vaporization
+                           and cause thermal degradation of phenolics, leading to a decrease in yield. Accordingly,
+                           temperatures of 30, 35, and 40 ◦ C were chosen for further optimization. The effect of ethanol
+
+
+                                                                                  https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                    9 of 17
+
+
+
+                           concentration on the total phenolic extraction yield is shown in Figure 2C. In the single-
+                           factor experiment, the yield was highest at 50% ethanol and then declined at higher ethanol
+                           concentrations. This observation may be attributed to the favorable polarity match between
+                           the hydroalcoholic solvent and phenolic compounds at this concentration, which enhances
+                           extraction efficiency [34]. However, when the ethanol concentration was excessively high,
+                           the solvent polarity decreased, limiting the solubility of phenolics and thereby reducing
+                           the yield. Thus, ethanol concentrations of 40%, 50%, and 60% were selected for response
+                           surface optimization.
+
+
+
+
+                           Figure 2. Effects of single-factor conditions on the total phenolic extraction yield from T. baicalense.
+                           (A) Extraction time; (B) Extraction temperature; (C) Ethanol concentration. Data are presented as
+                           mean ± SD (n = 3). Error bars represent SD.
+
+                           3.4. Response Surface Optimization
+                               Based on the single-factor results, a Box-Behnken design was employed with three
+                           independent variables: extraction temperature (◦ C, A), extraction time (min, B), and ethanol
+                           concentration (%, C). The total phenolic extraction yield was used as the response variable.
+                           Multiple regression analysis using Design-Expert 13 software (Stat-Ease, Inc., Minneapolis,
+                           MN, USA) yielded the following second-order polynomial equation:
+
+                                        Y = −62.75937 + 1.84250A + 0.416603B + 1.36615C − 0.002542AB −
+                                                                                                                               (6)
+                                       0.006617AC − 0.000488BC − 0.021092A2 − 0.002111B2 − 0.011507C2
+
+                                 The ANOVA and regression coefficient test results for the response surface model
+                           are given in Tables 3 and 4. The model F-value of 59.15 with p < 0.0001 indicated that the
+                           model was highly significant. The lack-of-fit test yielded p > 0.05, confirming that the model
+                           adequately fitted the experimental data without significant lack of fit. The F-values revealed
+                           that the factors affected the total phenolic extraction yield in the following order: extraction
+                           temperature (A) > ethanol concentration (C) > extraction time (B). The coefficients A, B2 ,
+                           and C2 exhibited highly significant effects on the total phenolic extraction yield, while AC
+                           and A2 also showed significant effects. The interaction term AB had a relatively smaller
+                           but still significant effect. The predicted R2 (R2 = 0.8295) and adjusted R2 (R2 adj = 0.9703)
+                           differed by less than 0.2, indicating good consistency between predicted and actual values,
+                           thereby confirming the reliability of the model predictions.
+
+
+
+
+                                                                                        https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                         10 of 17
+
+
+
+                               Table 3. Response surface experimental design and data.
+
+                                                          Levels                Total Phenolic Extraction Yield/(mg GAE/g)
+                                     Run
+                                                     A       B          C              Actual                   Prediction
+                                      1           −1        −1         0                13.77                      13.67
+                                      2           1         −1         0                12.91                      12.75
+                                      3           −1        1          0                14.33                      14.49
+                                      4           1         1          0                12.45                      12.55
+                                      5           −1        0          −1               13.89                      13.94
+                                      6           1         0          −1               13.07                      13.18
+                                      7           −1        0          1                13.70                      13.60
+                                      8           1         0          1                11.55                      11.51
+                                      9           0         −1         −1               12.93                      12.99
+                                     10           0         1          −1               13.70                      13.60
+                                     11           0         −1         1                11.97                      12.18
+                                     12           0         1          1                12.35                      12.29
+                                     13           0         0          0                14.76                      14.73
+                                     14           0         0          0                14.55                      14.73
+                                     15           0         0          0                14.79                      14.73
+                                     16           0         0          0                14.74                      14.73
+                                     17           0         0          0                14.83                      14.73
+
+
+                               Table 4. Analysis of variance for response surface model.
+
+     Source of             Sum of          Degrees of
+                                                               Mean Square            F Value        p Value        Significance
+     Variation             Squares          Freedom
+       Model                17.79               9                   1.98                59.15         <0.0001              ***
+          A                 4.08                 1                  4.08               122.06         <0.0001              ***
+          B                0.1922                1                 0.1922                5.75          0.0476               *
+          C                  2.03                1                  2.03                60.65          0.0001               **
+         AB                0.2586               1                  0.2586                7.74          0.0272               *
+        AC                 0.4379               1                  0.4379               13.11          0.0085               **
+         BC                0.0380                1                 0.0380               1.14           0.3214
+         A2                 1.17                 1                  1.17                35.04          0.0006              **
+         B2                 3.00                 1                  3.00                89.82         <0.0001              ***
+         C2                 5.58                 1                  5.58               166.87         <0.0001              ***
+      Residual             0.2339                7                 0.0334
+     Lack of Fit           0.1875                3                 0.0625               5.40          0.0686               ns
+     Pure Error            0.0463                4                 0.0116
+      Cor total             18.02               16
+         SD                0.1828                                  R2                  0.9870
+       Mean                 13.55                                Adj- R2               0.9703
+       C. V. %              1.35                                Pred- R2               0.8295
+                                                              Adeq Precision          23.0128
+                               Note: *** indicates extremely significant differences (p < 0.0001); ** indicates relatively significant
+                               differences (p < 0.01); * indicates significant differences (p < 0.05); ns indicates not significant.
+
+                               3.5. Response Surface Analysis
+                                    The three-dimensional response surface plots and corresponding contour plots
+                               (Figure 3A–F) visually illustrated the interactive effects of the three variables on the total
+                               phenolic extraction yield. Figure 3A,B showed that at a fixed ethanol concentration, in-
+                               creasing the extraction temperature from 30 to 32.29 ◦ C and extending the extraction time
+                               from 50 to 72.11 min resulted in an increased total phenolic extraction yield. Figure 3C,D
+                               revealed that at a fixed extraction time, raising the ethanol concentration from 40 to 48.61%
+                               and temperature from 30 to 32.29 ◦ C improved the yield. Figure 3E,F demonstrated that
+
+
+                                                                                            https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                11 of 17
+
+
+
+                           at a fixed extraction temperature, the total phenolic extraction yield reached a maximum
+                           when the ethanol concentration ranged from 40 to 48.61% and the extraction time ranged
+                           from 50 to 72.11 min.
+
+
+
+
+                           Figure 3. Response surface and contour plots for the effects of temperature, time, and ethanol
+                           concentration on the total phenolic extraction yield from T. baicalense. (A,B) Temperature and time;
+                           (C,D) Temperature and ethanol concentration; (E,F) Time and ethanol concentration.
+
+
+                                                                                      https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                  12 of 17
+
+
+
+                           3.6. Model Validation
+                                 The model predicted optimal extraction conditions of 72.113 min, 32.290 ◦ C, and
+                           48.614% ethanol, with a predicted total phenolic extraction yield of 15.005 mg GAE/g. For
+                           practical convenience, these conditions were adjusted to 72 min, 32 ◦ C, and 49% ethanol.
+                           Three independent verification experiments under the adjusted conditions yielded a mean
+                           total phenolic extraction yield of 15.116 mg GAE/g (RSD = 0.13%), which was 0.111 mg/g
+                           (0.74%) higher than the predicted value. Based on the residual standard deviation (0.1828),
+                           residual degrees of freedom (7), and the leverage of the prediction point (0.194), the 95%
+                           prediction interval was calculated to be 14.53–15.48 mg GAE/g. The observed mean fell
+                           within this interval, confirming the reliability of the model within the studied design space.
+                                 The verification yield was slightly lower (by 0.460 mg GAE/g, approximately 2.95%)
+                           than the highest yield obtained in the single-factor ethanol experiment (15.576 mg GAE/g).
+                           The single-factor maximum was obtained at 40 ◦ C and 30 min, whereas the Box-Behnken
+                           design covered a time range of 50–90 min and did not include the 30 min condition.
+                           Therefore, the RSM optimum represents the best combination within the selected design
+                           space rather than a global maximum across all possible conditions. These results indicate
+                           that the model is reliable for predicting total phenolic extraction within the studied ranges,
+                           although further optimization may be warranted if broader conditions are considered.
+
+                           3.7. Antioxidant Activity
+                                The antioxidant activities of the total phenolic extract from T. baicalense are presented in
+                           Figure 4. As shown in Figure 4A, the DPPH radical scavenging activity of the total phenolic
+                           extract increased with increasing concentration in the range of 6.67–33.33 µg GAE/mL,
+                           reaching a maximum of (83.41 ± 0.37)% at 33.33 µg GAE/mL. This value was slightly
+                           lower than that of Vc (89.66 ± 0.38%) at the same concentration, but superior to previously
+                           reported values for related species [9]. The ABTS+ radical scavenging activity (Figure 4B)
+                           increased with concentration up to 8 µg GAE/mL, reaching a peak of 94.70%, slightly
+                           higher than that of Vc (93.10%). At concentrations ranging from 12 to 20 µg GAE/mL,
+                           the scavenging activity remained stable between 94.51% and 94.69%, comparable to Vc
+                           (94.97–95.01%). The ·OH scavenging activity (Figure 4C) ranged from 73.43% to 78.95% at
+                           concentrations of 0.77–3.85 µg GAE/mL, which was similar to that of Vc (77.19–86.76%),
+                           indicating moderate ·OH scavenging capacity.
+
+
+
+
+                           Figure 4. Antioxidant activity of total phenolic extract from T. baicalense. (A) Scavenging effect on
+                           DPPH radicals; (B) Scavenging effect on ABTS+ radicals; (C) Scavenging effect on ·OH radicals. (Tha:
+                           the total phenolic extract from T. baicalense; Vc: Vitamin C.) Data are presented as mean ± SD (n = 3).
+                           Error bars represent SD.
+
+
+
+
+                                                                                        https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                              13 of 17
+
+
+
+                           3.8. Antimicrobial Activity
+                                 The antimicrobial activity of the total phenolic extract against E. coli and S. aureus is
+                           shown in Figure 5. The inhibition rate against E. coli increased when increasing the total phe-
+                           nolic concentration up to 142.5 µg GAE/mL, beyond which no significant differences were
+                           observed among concentrations of 142.5, 285, and 570 µg GAE/mL (p > 0.05) (Figure 5A).
+                           Growth curve analysis (Figure 5C) confirmed that E. coli growth was markedly inhibited
+                           at concentrations ≥ 142.5 µg GAE/mL after 10–12 h of incubation. For S. aureus, the to-
+                           tal phenolic extracts exhibited more pronounced growth inhibitory activity (Figure 5B),
+                           achieving an inhibition rate of (90.34 ± 0.1)% at 570 µg GAE/mL, which was comparable to
+                           that of the positive control Car at the same concentration (p > 0.05). Growth curve analysis
+                           (Figure 5D) showed that the OD600 value approached 0.1 at 570 µg GAE/mL, indicating
+                           notable growth inhibition, consistent with the inhibition rate results. These findings were
+                           in agreement with previously reported antimicrobial activities of related Thalictrum species
+                           extracts [9].
+                                 SEM revealed treatment-associated morphological changes (Figure 5E). Untreated
+                           E. coli cells displayed typical rod-shaped morphology and smooth cell surfaces, whereas
+                           cells treated with the total phenolic extract at a final concentration of 300 µg GAE/mL for 6 h
+                           exhibited obvious morphological damage and structural disintegration. Similarly, untreated
+                           S. aureus cells showed a typical spherical morphology and smooth surfaces, whereas treated
+                           cells displayed aggregation and swelling. These observations are consistent with treatment-
+                           associated cell surface damage but do not, by themselves, establish increased membrane
+                           permeability.
+                                 The biofilm formation inhibitory activity was quantitatively assessed using crystal
+                           violet staining (Figure 5F,G). The total phenolic extract significantly inhibited E. coli biofilm
+                           formation at 540 µg GAE/mL (p < 0.05). For S. aureus, biofilm biomass was significantly
+                           reduced at 135 and 270 µg GAE/mL (p < 0.01), and highly significant inhibition was
+                           observed at 540 µg GAE/mL (p < 0.0001). Collectively, these results indicate that the total
+                           phenolic extract from T. baicalense reduced biofilm biomass under the tested conditions.
+                           Because the tested concentrations also inhibited planktonic growth, the present data cannot
+                           distinguish a specific antibiofilm effect from general growth inhibition. Further studies
+                           using sub-inhibitory concentrations are needed to confirm whether the total phenolic
+                           extract from T. baicalense has a specific antibiofilm effect.
+                                 Intracellular ATP was measured as an indicator of bacterial cellular energy status [35]
+                           (Figure 5H,I). After treatment with the total phenolic extract at a final concentration of
+                           300 µg GAE/mL for 1 h and 3 h, the intracellular ATP concentrations in both E. coli and
+                           S. aureus were significantly reduced compared with those in the PBS control group. For
+                           E. coli, the ATP concentrations in the PBS control group at 1 h and 3 h were approximately
+                           0.04 µM and 0.39 µM, respectively, whereas those in the total phenolic extract-treated
+                           groups at the corresponding time points were all below 0.03 µM. For S. aureus, the ATP
+                           concentrations in the PBS control group at 1 h and 3 h were approximately 0.07 µM and
+                           0.34 µM, respectively, whereas those in the treated groups at 1 h and 3 h were all reduced
+                           to approximately 0.02 µM, with all reductions reaching statistical significance. These
+                           results indicate that the total phenolic extract from T. baicalense can reduce intracellular
+                           ATP in E. coli and S. aureus. However, whether this reduction reflects a direct effect on
+                           energy metabolism or is a consequence of growth inhibition and cell damage requires
+                           further investigation.
+
+
+
+
+                                                                                    https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                     14 of 17
+
+
+
+
+                           Figure 5. Antibacterial activity of the total phenolic extract from T. baicalense. (A,B) Inhibition
+                           rates against E. coli and S. aureus; (C,D) Effects on the growth of the two strains; (E) Effects on the
+                           morphology of the two strains (SEM); (F,G) Inhibition of biofilm formation by the two strains; (H,I).
+                           Reduction of intracellular ATP levels by the total phenolic extract from T. baicalense in the two strains.
+                           Data are presented as mean ± SD (n = 3). Error bars represent SD. Statistical significance for A, B, H,
+                           and I was determined by two-way ANOVA followed by Tukey’s multiple-comparison test and for F
+                           and G by one-way ANOVA followed by Dunnett’s multiple-comparison test. * p < 0.05, ** p < 0.01,
+                           **** p < 0.0001; ns, not significant.
+
+
+
+                                                                                         https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                 15 of 17
+
+
+
+                           4. Conclusions
+                                 In this study, the LC-MS profile showed that the extract was chemically complex, but
+                           definitive identification of individual phenolic compounds requires authentic standards
+                           or validated spectral matching. This compositional limitation should be considered along-
+                           side the Folin-Ciocalteu results. The total phenolic extraction yield from T. baicalense was
+                           optimized by UASE in conjunction with RSM. Single-factor experiments were conducted
+                           to preliminarily determine the extraction conditions, followed by response surface design
+                           to optimize the process parameters. The optimal extraction conditions were identified as:
+                           extraction time of 72 min, extraction temperature of 32 ◦ C, and ethanol concentration of
+                           49% (v/v). Under these conditions, the total phenolic extraction yield reached 15.116 mg
+                           GAE/g, which was in good agreement with the model-predicted value, confirming the
+                           reliability and effectiveness of the extraction process. The antioxidant activity evaluation
+                           demonstrated that the total phenolic extract exhibited strong scavenging activity against
+                           DPPH, ABTS+ , and ·OH, with efficacy comparable to that of Vc at the same concentration.
+                           Antimicrobial activity assays revealed that the total phenolic extract inhibited S. aureus,
+                           with an inhibition rate of (90.34 ± 0.1)% at a concentration of 570 µg GAE/mL. Although
+                           this inhibition was not significantly different from that of the positive control Car, this
+                           does not establish comparable efficacy. The extract exhibited weaker activity against E. coli.
+                           Mechanistic studies suggested that the antibacterial effects of the total phenolic extract
+                           may involve reduced intracellular ATP levels and decreased biofilm biomass, indicating
+                           potential antibiofilm activity. However, these results do not establish a specific antibiofilm
+                           mechanism, and the specific mechanisms and actual efficacy require further confirmation.
+                           In summary, the total phenolic extract from T. baicalense exhibited promising antioxidant
+                           activity and notable anti-S. aureus activity against the tested strain (s) in vitro. These find-
+                           ings suggest that the total phenolic extract from T. baicalense has potential as a natural
+                           antioxidant and antimicrobial agent. Although practical applications in food and pharma-
+                           ceuticals require further validation through in vivo studies, broader-spectrum testing, and
+                           safety evaluation, the present study provides a preliminary experimental basis for their
+                           further development.
+
+                           Supplementary Materials: The following supporting information can be downloaded at: https:
+                           //www.mdpi.com/article/10.3390/pathogens15101088/s1, Figure S1: TIC (positive and negative
+                           ion modes) and PDA chromatogram (254 nm) of the extract; Table S1: Peak list from the PDA
+                           chromatogram (254 nm) of the extract from T. baicalensee; Figure S2: Positive ion mode (ESI+) MS/MS
+                           spectrum of the peak at 3.322 min in the extract of T. baicalense, showing a major fragment ion at
+                           m/z 335.96. This peak corresponds to the major PDA peak at 3.25 min; Figure S3: Negative ion
+                           mode (ESI−) MS/MS spectrum of the peak at 2.901 min in the extract of T. baicalense, showing a
+                           characteristic fragment ion at m/z 381.87. This peak corresponds to the major PDA peak at 2.87 min.
+
+                           Author Contributions: L.W. performed the experiment, analyzed the data and wrote the manuscript.
+                           B.L. performed part of the antibacterial experiments. J.Y. performed the RSM experiment design and
+                           analysis. S.L. provided the initial idea and funding, designed the research, and wrote the manuscript.
+                           All authors have read and agreed to the published version of the manuscript.
+
+                           Funding: This work was supported by the Future “Science and Technology Elite” Talent Project of
+                           Zunyi Medical University (Grant No. ZYSE-2023-05).
+
+                           Institutional Review Board Statement: Not applicable.
+
+                           Informed Consent Statement: Not applicable.
+
+                           Data Availability Statement: The original contributions presented in the study are included in the
+                           article/Supplementary Material. Further inquiries can be directed to the corresponding author.
+
+
+
+
+                                                                                       https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                               16 of 17
+
+
+
+                                   Conflicts of Interest: The authors declare that the research was conducted in the absence of any
+                                   commercial or financial relationships that could be construed as a potential conflict of interest.
+
+References
+1.    Hao, D.C. Biodiversity, Chemodiversity, and Pharmacotherapy of Thalictrum Medicinal Plants. In Ranunculales Medicinal Plants;
+      Academic Press: Amsterdam, The Netherlands, 2019; pp. 261–296. [CrossRef]
+2.    Chen, S.B.; Chen, S.L.; Xiao, P.G. Ethnopharmacological investigations on Thalictrum plants in China. J. Asian Nat. Prod. Res. 2003,
+      5, 263–271. [PubMed]
+3.    Yin, T.; Wang, M.; Ding, Z.; Deng, L.; Li, W. Chemical constituents from Thalictrum delavayi and their chemotaxonomic significance.
+      Biochem. Syst. Ecol. 2019, 85, 1–2. [CrossRef]
+4.    Chen, Z.; Liu, F.; Liu, L.; Yang, J.; Xue, J.; Yang, H.; Li, D.; Sun, Y.; Hua, H. Cytotoxic aporphine alkaloids from the roots of
+      Thalictrum baicalense Turcz. ex Regel. Phytochemistry 2026, 249, 114939. [CrossRef] [PubMed]
+5.    Li, D.H.; Guo, J.; Bin, W.; Zhao, N.; Wang, K.B.; Li, J.Y.; Li, Z.L.; Hua, H.M. Two new benzylisoquinoline alkaloids from Thalictrum
+      foliolosum and their antioxidant and in vitro antiproliferative properties. Arch. Pharm. Res. 2016, 39, 871–877. [CrossRef] [PubMed]
+6.    Jin, Q.; Yang, D.; Dai, Z.; Khan, A.; Wang, B.; Wei, X.; Sun, Y.; Zhao, Y.L.; Wang, Y.F.; Liu, Y.P.; et al. Antitumor aporphine alkaloids
+      from Thalictrum wangii. Fitoterapia 2018, 128, 204–212. [CrossRef] [PubMed]
+7.    Khamidullina, E.A.; Gromova, A.S.; Lutsky, V.I.; Li, D.; Owen, N.L. Squarroside C, a new cycloartane bisdesmoside from
+      Thalictrum squarrosum. J. Nat. Prod. 1999, 62, 1586–1588. [CrossRef] [PubMed]
+8.    Walter, N.; Gorki, V.; Bagai, U. Antiplasmodial potential of Thalictrum foliolosum (Ranunculaceae) against lethal murine malaria.
+      J. Vector Borne Dis. 2020, 57, 204–212. [CrossRef] [PubMed]
+9.    Pandey, G.; Khatoon, S.; Pandey, M.M.; Rawat, A.K.S. Altitudinal variation of berberine, total phenolics and flavonoid content in
+      Thalictrum foliolosum and their correlation with antimicrobial and antioxidant activities. J. Ayurveda Integr. Med. 2018, 9, 169–176.
+      [CrossRef] [PubMed]
+10.   Ding, C.F.; Zhang, R.P.; Yu, H.F.; Yang, J.; Qin, X.-J.; Dai, Z.; Liu, Y.-P.; Lu, Q.-M.; Lai, R.; Luo, X.-D. Hybrid isoquinolines from
+      Thalictrum foetidum: A new type of aporphine inhibiting Staphylococcus aureus by combined mechanisms. Org. Chem. Front. 2019,
+      6, 3428–3434. [CrossRef]
+11.   Ding, C.F.; Qin, X.J.; Yu, H.-F.; Liu, Y.-P.; Wang, X.-H.; Luo, X.-D. Thalicfoetine, a novel isoquinoline alkaloid with antibacterial
+      activity from Thalictrum foetidum. Tetrahedron Lett. 2019, 60, 151055. [CrossRef]
+12.   He, Y.; Wang, R.; Gai, X.; Lin, P.; Li, Y.; Wang, J. The complete chloroplast genome of Thalictrum baicalense Turcz. ex Ledeb.
+      Mitochondrial DNA B Resour. 2021, 6, 437–438. [CrossRef] [PubMed]
+13.   Singh, H.; Singh, D.; Lekhak, M.M. Ethnobotany, botany, phytochemistry and ethnopharmacology of the genus Thalictrum L.
+      (Ranunculaceae): A review. J. Ethnopharmacol. 2023, 305, 116074. [CrossRef] [PubMed]
+14.   Wu, Y.; Jiang, L.; Ran, W.; Zhong, K.; Zhao, Y.; Gao, H. Antimicrobial activities of natural flavonoids against foodborne pathogens
+      and their application in food industry. Food Chem. 2024, 460, 140476. [CrossRef] [PubMed]
+15.   Xu, S.; Kang, A.; Tian, Y.; Li, X.; Qin, S.; Yang, R.; Guo, Y. Plant Flavonoids with Antimicrobial Activity against Methicillin-Resistant
+      Staphylococcus aureus (MRSA). ACS Infect. Dis. 2024, 10, 3086–3097. [CrossRef] [PubMed]
+16.   Watkins, R.; Wu, L.; Zhang, C.; Davis, R.M.; Xu, B. Natural product-based nanomedicine: Recent advances and issues. Int. J.
+      Nanomed. 2015, 10, 6055–6074. [CrossRef] [PubMed]
+17.   Bagherzadehsurbagh, E.; Cankiran, G.; Ceylan, N.; Azizoglu, R.O. Plant and fungal antimicrobials targeting antibacterial
+      resistance: A review. J. Herb. Med. 2025, 54, 100987. [CrossRef]
+18.   Das, A.; Ruhal, R. Potential of plants-based alkaloids, terpenoids and flavonoids as antibacterial agents: An update. Process
+      Biochem. 2025, 150, 94–120. [CrossRef]
+19.   Ahmad, N.; Qamar, M.; Yuan, Y.; Nazir, Y.; Wilairatana, P.; Mubarak, M.S. Dietary Polyphenolics: Extraction, Identification,
+      Bioavailability, and Role for Prevention and Treatment of Colorectal and Prostate Cancers. Molecules 2022, 27, 2831. [CrossRef]
+      [PubMed]
+20.   Mondal, S.; Das, M.; Debnath, S.; Sarkar, B.K.; Babu, G. An overview of extraction, isolation and characterization techniques of
+      phytocompounds from medicinal plants. Nat. Prod. Res. 2026, 40, 1939–1961. [CrossRef] [PubMed]
+21.   Shahabi Mohammadabadi, S.; Goli, M.; Naji Tabasi, S. Optimization of Bioactive Compound Extraction from Eggplant Peel by
+      Response Surface Methodology: Ultrasound-Assisted Solvent Qualitative and Quantitative Effect. Foods 2022, 11, 3263. [CrossRef]
+      [PubMed]
+22.   Savic, S.; Petrovic, S.; Knezevic-Jugovic, Z. Separation Strategies for Polyphenolics from Plant Extracts: Advances, Challenges,
+      and Applications. Separations 2026, 13, 46. [CrossRef]
+23.   Zhang, W.; Yin, Z.; Guo, Q.; Chen, L.; Zhang, J. Ionic liquid-based ultrasonic-assisted extraction coupled with HPLC to analyze
+      isoquercitrin, trifolin and afzelin in Amygdalus persica L. flowers. BMC Chem. 2023, 17, 102. [CrossRef] [PubMed]
+
+
+
+
+                                                                                                   https://doi.org/10.3390/pathogens15101088
+`,
+`Pathogens 2026, 15, 1088                                                                                                                 17 of 17
+
+
+
+24.   Kavindya, G.; Alahakoon, P.; Herath, A.; Ekanayake, P.; Karunarathna, O.; Thilakarathna, N.; Abeysinghe, D.; Bandara, P. Hybrid
+      ultrasound-based extraction techniques in food industry: A state-of-the-art review. Food Phys. 2026, 3, 100045. [CrossRef]
+25.   Ganje, M.; Gharibi, S.; Nejatpour, F.; Deilamipour, M.; Goshadehrou, K.; Saberyan, S.; Abdi, G. The ANFIS-RSM based multi-
+      objective optimization and modelling of ultrasound-assisted extraction of polyphenolics from jamun fruit (Syzygium cumini).
+      Ultrason. Sonochemistry 2025, 113, 107227. [CrossRef] [PubMed]
+26.   Ruiz-Vasquez, L.; Ruiz Mesia, L.; Maco, M.M.; Zapata, J.A.; Ricopa Cotrina, H.; Cobos, M.; Pinedo-Cancino, V.; Tello, F.; Castro,
+      J.C. Optimized Folin-Ciocalteu Method for Determination of Total Polyphenolics in Medicinal Plants of the Peruvian Amazon:
+      Validation and Application to Twelve Species. AppliedChem 2026, 6, 17. [CrossRef]
+27.   Wang, Y.; Xiao, B.; Yang, Y.; Jiang, S.; Xu, L.; Lin, X.; Nie, X.; Chen, J.; Chen, Z.; Lin, M. Antioxidant Profiles of She Medicines: A
+      Comparative Study on Flavonoid and Phenolic Content. Food Sci. Nutr. 2025, 13, e70348. [CrossRef] [PubMed]
+28.   Li, X. Comparative Study of 1,1-Diphenyl-2-picryl-hydrazyl Radical (DPPH•) Scavenging Capacity of the Antioxidant Xanthones
+      Family. ChemistrySelect 2018, 3, 13081–13086. [CrossRef]
+29.   Li, X.; Ouyang, X.; Cai, R.; Chen, D. 3′ ,8′′ -Dimerization Enhances the Antioxidant Capacity of Flavonoids: Evidence from Acacetin
+      and Isoginkgetin. Molecules 2019, 24, 2039. [CrossRef] [PubMed]
+30.   Sun, X.; Zhao, Y.; Liu, X.; Niu, Y.; He, R.; Liu, F.; Ren, Z.; Zhang, L.; Zhang, M.; Yu, H.; et al. Profiling, screening, and determination
+      of the antioxidant and anti-inflammatory constituents in Xuanfei Baidu granules by UHPLC-QTOF-MS and UHPLC-DAD. Arab J.
+      Chem. 2026, 19, 6542025. [CrossRef]
+31.   Thamayandhi, C.; El-Tayeb, M.A.; Syed, S.R.; Sivaramakrishnan, R.; Gunasekar, B. Antibacterial and anti-biofilm efficacy of
+      selenium nanoparticles against Pseudomonas aeruginosa: Characterization and in vitro analysis. Microb. Pathog. 2024, 196, 106998.
+      [CrossRef] [PubMed]
+32.   Li, Y.; Li, X.; Wang, X.; Xue, J.; Zhang, R.; Ding, Y.; Chu, X.; Su, J. Study on Extraction and Purification of Acanthopanax senticosus
+      Polyphenolics by an Ionic Liquid-Assisted Aqueous Two-Phase System. Molecules 2023, 28, 6383. [CrossRef] [PubMed]
+33.   Zagar, T.; Frlan, R.; Kocevar Glavac, N. Using Subcritical Water to Obtain Polyphenolic-Rich Extracts with Antimicrobial
+      Properties. Antibiotics 2024, 13, 334. [CrossRef] [PubMed]
+34.   Pogorzelska-Nowicka, E.; Hanula, M.; Pogorzelski, G. Extraction of polyphenolics and essential oils from herbs with green
+      extraction methods—An insightful review. Food Chem. 2024, 460, 140353. [CrossRef] [PubMed]
+35.   Wang, R.; Li, J.; Qu, G.; Guo, D.; Yang, Y.; Ma, X.; Wang, M.; Xu, Y.; Wang, Y.; Xia, X.; et al. Antibacterial Activity and Mechanism
+      of Coenzyme Q0 Against Escherichia coli. Foodborne Pathog. Dis. 2021, 18, 398–404. [CrossRef] [PubMed]
+
+
+Disclaimer/Publisher’s Note: The statements, opinions and data contained in all publications are solely those of the individual
+author(s) and contributor(s) and not of MDPI and/or the editor(s). MDPI and/or the editor(s) disclaim responsibility for any injury to
+people or property resulting from any ideas, methods, instructions or products referred to in the content.
+
+
+
+
+                                                                                                    https://doi.org/10.3390/pathogens15101088
+`
+];
+window.DR_CONFIG = {lang:"vi", initial:null, menu:[]};
+</script>
+<script>
+/* ===== DualRead engine (portable) — không sửa; cấu hình qua DR_CONFIG, mở rộng qua DualRead API ===== */
+(function(){
+const STR = {
+  vi:{empty:"Chưa dán toàn văn bài báo vào PAPER_PAGES.", follow:"Theo dõi", locked:"Đã khóa", at:"Đang theo:", page:"tr.",
+      hint:"Bài báo bên phải tự chạy tới đoạn bạn đang đọc bên trái. Chuột phải (hoặc bấm nút) để khóa tại chỗ.",
+      lockHere:"Khóa bài báo tại vị trí này", unlock:"Mở khóa, theo dõi lại", jump:"Về đoạn đang đọc",
+      lockedAt:"Đã khóa tại tr.", lockedNote:"bên trái đọc tiếp không làm bài báo chạy",
+      tLock:"Đã khóa bài báo tại vị trí này", tUnlock:"Bài báo theo dõi lại phần bạn đang đọc",
+      miss:"Không tìm thấy đoạn trích trên trang"},
+  en:{empty:"PAPER_PAGES is empty: paste the paper's full text.", follow:"Following", locked:"Locked", at:"Showing:", page:"p.",
+      hint:"The paper follows what you read on the left. Right-click (or use the button) to lock it in place.",
+      lockHere:"Lock the paper here", unlock:"Unlock and follow again", jump:"Back to the passage I am reading",
+      lockedAt:"Locked at p.", lockedNote:"scrolling the report no longer moves the paper",
+      tLock:"Paper locked here", tUnlock:"Paper follows your reading again",
+      miss:"Anchor text not found on that page"}
+};
+const CFG = Object.assign({lang:"vi", initial:null, menu:[]}, window.DR_CONFIG || {});
+const S = STR[CFG.lang] || STR.vi;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const left = $("dr-left"), right = $("dr-right"), pagesEl = $("dr-pages"), ctx = $("dr-ctx");
+$("dr-lockTxt").textContent = S.follow; $("dr-hint").textContent = S.hint;
+
+/* --- chuẩn hóa: NFKD -> bỏ dấu tổ hợp -> đ/Đ -> d -> thường -> bỏ khoảng trắng và gạch nối --- */
+const normChar = ch => ch.normalize("NFKD").replace(/\p{M}/gu,"").replace(/[đĐ]/g,"d").toLowerCase()
+                         .replace(/[\s\u00AD\u2010\u2011\u2012\u2013\u2014-]+/g,"");
+const norm = s => [...String(s)].map(normChar).join("");
+/* nstr = chuỗi đã chuẩn hóa; map[j] / mapE[j] = vị trí đầu / cuối (trong chuỗi gốc) của ký tự gốc
+   sinh ra ký tự chuẩn hóa thứ j. Dùng mapE để không cắt đôi cặp surrogate (emoji, ký tự ngoài BMP). */
+function indexText(raw){
+  let nstr = ""; const map = [], mapE = []; const chars = [...String(raw)]; let off = 0;
+  for (const ch of chars){ const k = normChar(ch);
+    /* duyệt theo ĐƠN VỊ UTF-16 (k[u]) chứ không theo code point, để nstr và map luôn cùng chỉ số:
+       indexOf() đếm theo đơn vị UTF-16, nếu đếm theo code point thì emoji sẽ làm lệch vị trí. */
+    for (let u = 0; u < k.length; u++){ nstr += k[u]; map.push(off); mapE.push(off + ch.length); }
+    off += ch.length; }
+  return {nstr, map, mapE};
+}
+const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
+/* --- dọn text trang khi HIỂN THỊ (không đụng tới dữ liệu) ---
+   pdftotext -layout cho ra mỗi dòng một thụt đầu dòng to và ngắt dòng cứng giữa câu, nên pane
+   bên phải trông như vỡ. Hàm này: bỏ thụt đầu dòng, gộp khoảng trắng, nối lại các dòng cùng một
+   đoạn văn (dòng không kết thúc bằng dấu câu + dòng sau bắt đầu bằng chữ thường), GIỮ dòng trống
+   làm ranh giới đoạn, và GIỮ nguyên dòng trông như hàng bảng / tiêu đề (từ 2 cụm 2+ khoảng trắng
+   trở lên, hoặc phần lớn là chữ số). Chỉ xóa/thêm KHOẢNG TRẮNG, không bao giờ đổi một ký tự nào
+   khác, nên phép khớp anchor (vốn bỏ qua khoảng trắng) không hề bị ảnh hưởng.
+   Tắt đi bằng DR_CONFIG = {reflow:false} nếu muốn giữ y nguyên bố cục gốc. */
+function reflow(raw){
+  const src = String(raw).replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
+  const rows = [];
+  for (const line of src.split("\n")){
+    const t = line.trim();
+    if (!t){ rows.push({blank:true, pre:false, text:""}); continue; }
+    const gaps = (t.match(/ {2,}/g) || []).length;             // cụm 2+ khoảng trắng bên trong
+    const solid = t.replace(/\s+/g, "");
+    const digits = (solid.match(/\d/g) || []).length;
+    const pre = gaps >= 2 || (solid.length > 0 && digits / solid.length >= .4);
+    rows.push({blank:false, pre, text: pre ? t.replace(/ {2,}/g, "  ") : t.replace(/\s+/g, " ")});
+  }
+  const out = [];
+  for (const r of rows){
+    const p = out[out.length - 1];
+    if (!r.blank && !r.pre && p && !p.blank && !p.pre
+        && !/[.!?:;…)\]"»”’]$/.test(p.text)                    // dòng trước chưa hết câu
+        && /^\p{Ll}/u.test(r.text)){                           // dòng sau là phần nối tiếp
+      p.text += (/[-\u00AD\u2010\u2011]$/.test(p.text) ? "" : " ") + r.text;
+      continue;
+    }
+    out.push(r);
+  }
+  return out.map(r => r.text).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/* --- dựng khung trang --- */
+const REC = [];           // REC[pageNo] = {el, body, raw, nstr, map}
+const PAGES = Array.isArray(window.PAPER_PAGES) ? window.PAPER_PAGES : [];
+if (!PAGES.length) pagesEl.innerHTML = `<div class="dr-msg">${esc(S.empty)}</div>`;
+PAGES.forEach((txt, i) => {
+  const n = i + 1;
+  const el = document.createElement("div");
+  el.className = "dr-page"; el.dataset.p = String(n);
+  el.innerHTML = `<p class="dr-ptext"></p><span class="dr-pno">${S.page} ${n}</span>`;
+  const body = el.querySelector(".dr-ptext");
+  const raw = CFG.reflow === false ? String(txt == null ? "" : txt) : reflow(txt == null ? "" : txt);
+  body.textContent = raw;
+  pagesEl.append(el);
+  REC[n] = Object.assign({el, body, raw}, indexText(raw));
+});
+
+/* --- tìm khoảng ký tự gốc cho một anchor --- */
+/* {"p":N,"t":"..."} = cụm chính xác; {"p":N,"t":"đầu","e":"cuối"} = cả đoạn từ đầu t tới hết e */
+function rangeOf(ref){
+  const r = REC[ref.p];
+  if (!r) return null;                              // trang không tồn tại
+  const a = norm(ref.t);
+  if (!a) return {r, span:null};
+  const at = r.nstr.indexOf(a);
+  if (at < 0) return {r, span:null};                // không thấy t trên trang
+  let end = at + a.length;
+  if (ref.e !== undefined && ref.e !== null && ref.e !== ""){
+    const z = norm(ref.e);
+    if (!z) return {r, span:null};
+    const to = r.nstr.indexOf(z, at);
+    if (to < 0) return {r, span:null};              // không thấy e sau t
+    end = to + z.length;
+  }
+  return {r, span:[r.map[at], r.mapE[end - 1]], psg: !!ref.e};
+}
+
+/* --- vẽ / xóa highlight bằng cách dựng lại nội dung text của trang --- */
+const dirty = new Set();
+function clear(){
+  dirty.forEach(n => { const r = REC[n]; if (r){ r.body.textContent = r.raw; } });
+  dirty.clear();
+  pagesEl.querySelectorAll(".dr-outline").forEach(n => n.classList.remove("dr-outline"));
+}
+/* trả về Map(pageNo -> mảng span đã gộp, theo đúng thứ tự các thẻ <mark> trên trang) */
+function paint(byPage){
+  const out = new Map();
+  byPage.forEach((spans, n) => {
+    const r = REC[n]; if (!r) return;
+    spans.sort((x, y) => x.s - y.s);
+    const merged = [];
+    for (const sp of spans){ const p = merged[merged.length - 1];
+      if (p && sp.s <= p.e){ p.e = Math.max(p.e, sp.e); p.psg = p.psg && sp.psg; } else merged.push({...sp}); }
+    let html = "", cur = 0;
+    for (const sp of merged){
+      html += esc(r.raw.slice(cur, sp.s)) + `<mark class="dr-mk${sp.psg ? " psg" : ""}">` + esc(r.raw.slice(sp.s, sp.e)) + "</mark>";
+      cur = sp.e;
+    }
+    html += esc(r.raw.slice(cur));
+    r.body.innerHTML = html;
+    dirty.add(n);
+    out.set(n, merged);
+  });
+  return out;
+}
+function where(label, p){ $("dr-where").innerHTML = `${esc(S.at)} <b>${esc(label || "")}</b>${p ? ` · ${esc(S.page)} ${p}` : ""}`; }
+
+let locked = false, activeEl = null;
+function follow(refs, label, scroll = true){
+  clear();
+  const byPage = new Map(); let firstPage = null, missed = 0, hit = 0;
+  for (const ref of (refs || [])){
+    const m = rangeOf(ref);
+    if (!m) continue;
+    if (!m.span){ m.r.el.classList.add("dr-outline"); missed++; if (!firstPage) firstPage = {el:m.r.el, miss:true}; continue; }
+    hit++;
+    const list = byPage.get(ref.p) || []; list.push({s:m.span[0], e:m.span[1], psg:m.psg}); byPage.set(ref.p, list);
+    /* anchor ĐẦU TIÊN trong data-refs là anchor được cuộn tới, kể cả khi nó nằm dưới các anchor khác */
+    if (!firstPage || firstPage.miss) firstPage = {p:ref.p, s:m.span[0]};
+  }
+  const painted = paint(byPage);
+  if (!firstPage) return;
+  if (locked) return;
+  where(label, (refs && refs[0] && refs[0].p) || 0);
+  if (!hit && missed) toast(S.miss);
+  if (!scroll) return;
+  let target = null;
+  if (firstPage.miss) target = firstPage.el;
+  else {
+    const merged = painted.get(firstPage.p) || [];
+    let idx = merged.findIndex(sp => firstPage.s >= sp.s && firstPage.s < sp.e);
+    if (idx < 0) idx = 0;
+    const marks = REC[firstPage.p].body.querySelectorAll("mark.dr-mk");
+    target = marks[idx] || marks[0] || REC[firstPage.p].el;
+  }
+  const y = target.getBoundingClientRect().top - right.getBoundingClientRect().top + right.scrollTop - right.clientHeight * .28;
+  right.scrollTo({top: Math.max(0, y), behavior: smooth()});
+}
+
+const refsOf = el => { try { return JSON.parse(el.dataset.refs) || []; } catch(e){ return []; } };
+const labelOf = el => el.dataset.label || ((el.querySelector("h1,h2,h3,h4,b,strong,td") || el).textContent.trim().slice(0, 60));
+function activate(el){ if (activeEl) activeEl.classList.remove("dr-live"); activeEl = el; el.classList.add("dr-live"); follow(refsOf(el), labelOf(el), true); }
+left.addEventListener("mouseover", e => { const el = e.target.closest("[data-refs]"); if (el && el !== activeEl) activate(el); });
+left.addEventListener("focusin", e => { const el = e.target.closest("[data-refs]"); if (el) activate(el); });
+left.addEventListener("click", e => { const el = e.target.closest("[data-refs]"); if (el) activate(el); });
+let raf = 0;
+function spy(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+  const band = left.getBoundingClientRect().top + left.clientHeight * .35; let best = null;
+  for (const el of left.querySelectorAll("[data-refs]")){ const r = el.getBoundingClientRect();
+    if (r.height && r.top <= band && r.bottom > band - 40) best = el; }
+  if (best && best !== activeEl) activate(best);
+}); }
+left.addEventListener("scroll", spy, {passive:true});
+
+function setLock(v, quiet){
+  locked = v; right.classList.toggle("dr-locked", v);
+  $("dr-lockBtn").setAttribute("aria-pressed", String(v)); $("dr-lockTxt").textContent = v ? S.locked : S.follow;
+  $("dr-shackle").setAttribute("d", v ? "M5 7V5a3 3 0 0 1 6 0v2" : "M5 7V5a3 3 0 0 1 6 0");
+  if (v){ const pg = [...pagesEl.querySelectorAll(".dr-page")].find(p => p.offsetTop + p.offsetHeight > right.scrollTop + 60);
+    $("dr-where").innerHTML = `<b>${esc(S.locked)}</b>${pg ? ` · ${esc(S.lockedAt)} ${pg.dataset.p}` : ""} · ${esc(S.lockedNote)}`; }
+  else if (activeEl) follow(refsOf(activeEl), labelOf(activeEl), true);
+  if (!quiet) toast(v ? S.tLock : S.tUnlock);
+}
+$("dr-lockBtn").addEventListener("click", () => setLock(!locked));
+function openMenu(x, y){
+  const items = [{label: locked ? S.unlock : S.lockHere, k:"L", run:() => setLock(!locked)},
+                 {label: S.jump, k:"J", run:() => { if (locked) setLock(false, true); if (activeEl) activate(activeEl); }},
+                 ...(CFG.menu || []).map(m => ({label:m.label, run:() => { if (locked) setLock(false, true); m.run(); }}))];
+  ctx.innerHTML = items.map((m, i) => `<button type="button" role="menuitem" data-i="${i}">${esc(m.label)}${m.k ? `<span class="k">${m.k}</span>` : ""}</button>`).join("");
+  ctx._items = items; ctx.hidden = false;
+  ctx.style.left = Math.min(x, innerWidth - ctx.offsetWidth - 8) + "px";
+  ctx.style.top = Math.min(y, innerHeight - ctx.offsetHeight - 8) + "px";
+  ctx.querySelector("button").focus();
+}
+document.addEventListener("contextmenu", e => { if (!e.target.closest(".dr-split")) return; e.preventDefault(); openMenu(e.clientX, e.clientY); });
+ctx.addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (!b) return; ctx.hidden = true; ctx._items[+b.dataset.i].run(); });
+document.addEventListener("click", e => { if (!ctx.hidden && !e.target.closest("#dr-ctx")) ctx.hidden = true; });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ ctx.hidden = true; return; }
+  if (e.target.matches && e.target.matches("input,textarea,select,[contenteditable]")) return;
+  if (e.key === "l" || e.key === "L") setLock(!locked);
+  if ((e.key === "j" || e.key === "J") && activeEl){ if (locked) setLock(false, true); activate(activeEl); }
+});
+let tt = 0; function toast(m){ const t = $("dr-toast"); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 2200); }
+
+window.DualRead = {
+  follow, setLock, isLocked: () => locked, toast,
+  rescan: () => { activeEl = null; spy(); },
+  /* dùng cho test/kiểm tra: trả về true nếu anchor khớp trên đúng trang */
+  check: ref => { const m = rangeOf(ref); return !!(m && m.span); },
+  _rangeOf: rangeOf, _norm: norm, _indexText: indexText
+};
+if (CFG.initial) follow(CFG.initial.refs, CFG.initial.label, true); else { where("", 0); spy(); }
+})();
+</script>
+<script>
+/* ===== SLOT 2/2: JS riêng của báo cáo (nếu có). Gọi DualRead.rescan() sau khi render lại #dr-left. ===== */
+
+</script>
+</html>
